@@ -7,6 +7,9 @@ struct EditorContainerView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
+            Color.snapCanvasDark
+                .ignoresSafeArea()
+
             EditorCanvasView(viewModel: viewModel)
 
             VStack(spacing: 0) {
@@ -26,6 +29,7 @@ struct EditorContainerView: View {
                 ThumbZoneToolbarView(viewModel: viewModel)
                     .padding(.bottom, 8)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $viewModel.showPrivacySheet) {
@@ -49,121 +53,184 @@ struct EditorContainerView: View {
         }
     }
 
+    private let headerControlHeight: CGFloat = 38
+    private let headerCornerRadius: CGFloat = 12
+
     private var topActionHeader: some View {
-        HStack(spacing: 10) {
-            Button {
-                viewModel.saveProjectLocally()
-                onClose()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 40, height: 40)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Circle())
-            }
-
-            HStack(spacing: 4) {
+        HStack(spacing: 0) {
+            // Left cluster: Back + Segmented Undo/Redo
+            HStack(spacing: 6) {
                 Button {
-                    viewModel.undo()
+                    viewModel.saveProjectLocally()
+                    onClose()
                 } label: {
-                    Image(systemName: "arrow.uturn.backward")
-                        .frame(width: 38, height: 38)
-                        .opacity(viewModel.canUndo ? 1.0 : 0.35)
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: headerControlHeight, height: headerControlHeight)
+                        .background(.ultraThinMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous)
+                                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                        )
                 }
-                .disabled(!viewModel.canUndo)
+                .accessibilityLabel("Back to gallery")
 
-                Button {
-                    viewModel.redo()
-                } label: {
-                    Image(systemName: "arrow.uturn.forward")
-                        .frame(width: 38, height: 38)
-                        .opacity(viewModel.canRedo ? 1.0 : 0.35)
-                }
-                .disabled(!viewModel.canRedo)
-            }
-            .foregroundColor(.white)
-            .padding(.horizontal, 4)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-
-            Spacer()
-
-            Button {
-                viewModel.loupeEnabled.toggle()
-                viewModel.showToast(viewModel.loupeEnabled ? "Touch Loupe ON" : "Touch Loupe OFF")
-            } label: {
-                Image(systemName: viewModel.loupeEnabled ? "magnifyingglass.circle.fill" : "magnifyingglass.circle")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(viewModel.loupeEnabled ? .snapAccent : .white.opacity(0.7))
-                    .frame(width: 38, height: 38)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Circle())
-            }
-            .accessibilityLabel("Toggle touch magnifying loupe")
-
-            Button {
-                viewModel.runPrivacyScan()
-            } label: {
-                HStack(spacing: 5) {
-                    if viewModel.isScanningPrivacy {
-                        ProgressView()
-                            .tint(.white)
-                            .scaleEffect(0.8)
-                    } else {
-                        Image(systemName: "eye.slash")
+                HStack(spacing: 0) {
+                    Button {
+                        viewModel.undo()
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 36, height: headerControlHeight)
+                            .opacity(viewModel.canUndo ? 1.0 : 0.32)
                     }
-                    Text("Redact")
-                        .font(.caption.weight(.semibold))
+                    .disabled(!viewModel.canUndo)
+                    .accessibilityLabel("Undo")
+
+                    Rectangle()
+                        .fill(Color.white.opacity(0.14))
+                        .frame(width: 1, height: 18)
+
+                    Button {
+                        viewModel.redo()
+                    } label: {
+                        Image(systemName: "arrow.uturn.forward")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 36, height: headerControlHeight)
+                            .opacity(viewModel.canRedo ? 1.0 : 0.32)
+                    }
+                    .disabled(!viewModel.canRedo)
+                    .accessibilityLabel("Redo")
                 }
                 .foregroundColor(.white)
-                .padding(.horizontal, 12)
-                .frame(height: 38)
                 .background(.ultraThinMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous)
+                        .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                )
             }
 
-            Menu {
+            Spacer(minLength: 8)
+
+            // Right cluster: Loupe + Equal-Width Redact & Export
+            HStack(spacing: 6) {
                 Button {
-                    viewModel.copyToClipboard()
+                    viewModel.loupeEnabled.toggle()
+                    viewModel.showToast(viewModel.loupeEnabled ? "Touch Loupe ON" : "Touch Loupe OFF")
                 } label: {
-                    Label("Copy Image", systemImage: "doc.on.doc")
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(viewModel.loupeEnabled ? .white : .white.opacity(0.72))
+                        .frame(width: headerControlHeight, height: headerControlHeight)
+                        .background {
+                            if viewModel.loupeEnabled {
+                                Color.snapAccent
+                            } else {
+                                Rectangle().fill(.ultraThinMaterial)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous)
+                                .stroke(
+                                    viewModel.loupeEnabled ? Color.white.opacity(0.18) : Color.white.opacity(0.12),
+                                    lineWidth: 1
+                                )
+                        )
                 }
+                .accessibilityLabel("Toggle touch magnifying loupe")
 
                 Button {
-                    viewModel.saveToPhotoLibrary()
+                    viewModel.runPrivacyScan()
                 } label: {
-                    Label("Save to Photos", systemImage: "square.and.arrow.down")
+                    HStack(spacing: 5) {
+                        if viewModel.isScanningPrivacy {
+                            ProgressView()
+                                .tint(.white)
+                                .scaleEffect(0.75)
+                                .frame(width: 14, height: 14)
+                        } else {
+                            Image(systemName: "eye.slash")
+                                .font(.system(size: 13, weight: .semibold))
+                                .frame(width: 14, height: 14)
+                        }
+                        Text("Redact")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .foregroundColor(.white)
+                    .frame(width: 84, height: headerControlHeight)
+                    .background(.ultraThinMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    )
                 }
 
-                Button {
-                    viewModel.openShareSheet()
-                } label: {
-                    Label("Share...", systemImage: "square.and.arrow.up")
-                }
+                Menu {
+                    Button {
+                        viewModel.copyToClipboard()
+                    } label: {
+                        Label("Copy Image", systemImage: "doc.on.doc")
+                    }
 
-                Divider()
+                    Button {
+                        viewModel.saveToPhotoLibrary()
+                    } label: {
+                        Label("Save to Photos", systemImage: "square.and.arrow.down")
+                    }
 
-                Button(role: .destructive) {
-                    viewModel.clearAll()
+                    Button {
+                        viewModel.openShareSheet()
+                    } label: {
+                        Label("Share...", systemImage: "square.and.arrow.up")
+                    }
+
+                    Divider()
+
+                    Button(role: .destructive) {
+                        viewModel.clearAll()
+                    } label: {
+                        Label("Clear All Markup", systemImage: "trash")
+                    }
                 } label: {
-                    Label("Clear All Markup", systemImage: "trash")
+                    HStack(spacing: 5) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 14, height: 14)
+                        Text("Export")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .foregroundColor(.white)
+                    .frame(width: 84, height: headerControlHeight)
+                    .background(Color.snapAccent)
+                    .clipShape(RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous)
+                            .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                    )
                 }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "square.and.arrow.up")
-                    Text("Export")
-                        .font(.caption.weight(.semibold))
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 14)
-                .frame(height: 38)
-                .background(Color.snapAccent)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.top, 8)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity)
+        .background(
+            LinearGradient(
+                colors: [Color.snapCanvasDark, Color.snapCanvasDark.opacity(0.92), Color.clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea(edges: .top)
+        )
     }
 }
 

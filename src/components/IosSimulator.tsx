@@ -776,23 +776,24 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
             {/* Inner Screen */}
             <div className="relative flex h-[736px] flex-col overflow-hidden rounded-[38px] bg-slate-950 text-white">
               {/* Top App Bar inside iPhone */}
-              <div className="z-20 flex items-center justify-between px-3.5 pt-9 pb-1.5">
-                <div className="flex items-center gap-1 rounded-xl bg-slate-900/85 p-1 backdrop-blur">
+              <div className="z-20 flex items-center justify-between gap-2 px-3 pt-9 pb-2">
+                <div className="flex h-9 items-center overflow-hidden rounded-xl border border-white/12 bg-slate-900/85 backdrop-blur">
                   <button
                     type="button"
                     onClick={handleUndo}
                     disabled={undoStack.length === 0}
                     aria-label="Undo"
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-white transition-opacity hover:bg-white/10 disabled:opacity-30"
+                    className="flex h-9 w-9 items-center justify-center text-white transition-opacity hover:bg-white/10 disabled:opacity-30"
                   >
                     <Undo2 className="h-4 w-4" />
                   </button>
+                  <div className="h-4 w-px bg-white/15" />
                   <button
                     type="button"
                     onClick={handleRedo}
                     disabled={redoStack.length === 0}
                     aria-label="Redo"
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-white transition-opacity hover:bg-white/10 disabled:opacity-30"
+                    className="flex h-9 w-9 items-center justify-center text-white transition-opacity hover:bg-white/10 disabled:opacity-30"
                   >
                     <Redo2 className="h-4 w-4" />
                   </button>
@@ -806,8 +807,10 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                       showToast(!loupeEnabled ? 'Touch Loupe ON' : 'Touch Loupe OFF');
                     }}
                     aria-label="Toggle Touch Loupe"
-                    className={`flex h-8 w-8 items-center justify-center rounded-xl backdrop-blur transition-colors ${
-                      loupeEnabled ? 'bg-rose-600/90 text-white' : 'bg-slate-900/85 text-slate-400'
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur transition-colors ${
+                      loupeEnabled
+                        ? 'border-white/20 bg-rose-600 text-white'
+                        : 'border-white/12 bg-slate-900/85 text-slate-300'
                     }`}
                   >
                     <ZoomIn className="h-4 w-4" />
@@ -815,18 +818,18 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                   <button
                     type="button"
                     onClick={() => setShowPrivacyModal(true)}
-                    className="inline-flex h-8 items-center gap-1 rounded-xl bg-slate-900/85 px-2.5 text-xs font-semibold text-white backdrop-blur transition-colors hover:bg-slate-800 whitespace-nowrap"
+                    className="inline-flex h-9 w-[78px] items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-slate-900/85 text-xs font-semibold text-white backdrop-blur transition-colors hover:bg-slate-800 whitespace-nowrap"
                   >
-                    <EyeOff className="h-3.5 w-3.5 text-rose-400" />
+                    <EyeOff className="h-3.5 w-3.5 shrink-0 text-white/90" />
                     <span>Redact</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleExportPng}
-                    className="inline-flex h-8 items-center gap-1 rounded-xl bg-rose-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-rose-500 whitespace-nowrap"
+                    className="inline-flex h-9 w-[78px] items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-rose-600 text-xs font-semibold text-white transition-colors hover:bg-rose-500 whitespace-nowrap"
                   >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>Save</span>
+                    <Download className="h-3.5 w-3.5 shrink-0" />
+                    <span>Export</span>
                   </button>
                 </div>
               </div>

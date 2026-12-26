@@ -44,7 +44,7 @@ final class LocalProjectStore {
     ) -> SavedSnapProject? {
         var projects = loadProjects()
         let projectID = existingID ?? UUID()
-        let encoded = originalImageData.map { (data: $0, ext: "orig") }
+        let encoded: (Data, String)? = originalImageData.map { ($0, "orig") }
             ?? CanvasRenderer.encodeImageData(baseImage, matchingOriginalData: nil, hasEdits: false).map { ($0.data, $0.fileExtension) }
 
         let imageFilename = "\(projectID.uuidString).\(encoded?.1 == "png" ? "png" : "dat")"

@@ -52,8 +52,8 @@ struct HomeImportView: View {
                     }
                 }
             }
-            .fullScreenCover(item: editorBinding) { vm in
-                EditorContainerView(viewModel: vm) {
+            .fullScreenCover(item: editorBinding) { wrapper in
+                EditorContainerView(viewModel: wrapper.viewModel) {
                     activeEditorViewModel = nil
                     refreshState()
                 }

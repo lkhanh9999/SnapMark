@@ -39,16 +39,6 @@ struct EditorCanvasView: View {
                         for item in allRenderableItems {
                             drawVectorItem(item, in: &context, size: size)
                         }
-
-                        if let selected = viewModel.selectedAnnotation {
-                            let rect = denormalize(selected.normalizedBoundingRect, in: size)
-                            let selectionPath = Path(roundedRect: rect.insetBy(dx: -6, dy: -6), cornerRadius: 8)
-                            context.stroke(
-                                selectionPath,
-                                with: .color(.white),
-                                style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])
-                            )
-                        }
                     }
                     .frame(width: fittedSize.width, height: fittedSize.height)
                     .allowsHitTesting(false)
@@ -58,16 +48,22 @@ struct EditorCanvasView: View {
                         cropMaskOverlay(crop: activeCrop, in: fittedSize)
                     }
 
-                    // 5. Interactive Precision Ruler Overlay (drag to move, 2-finger or knob to rotate)
+                    // 5. Interactive Selection Transform Box (Move, Scale Corners, Arrow Head/Tail Direction)
+                    if let selected = viewModel.selectedAnnotation {
+                        selectionTransformOverlay(for: selected, in: fittedSize)
+                    }
+
+                    // 6. Interactive Precision Ruler Overlay (drag to move, 2-finger or knob to rotate)
                     if viewModel.ruler.isVisible {
                         rulerOverlay(in: fittedSize)
                     }
 
-                    // 6. Finger-Offset Precision Loupe
+                    // 7. Finger-Offset Precision Loupe
                     if let loupePt = viewModel.loupeNormalizedPoint {
                         precisionLoupeView(at: loupePt, in: fittedSize)
                     }
                 }
+                .coordinateSpace(name: "snapCanvas")
                 .frame(width: fittedSize.width, height: fittedSize.height)
                 .scaleEffect(zoomScale)
                 .contentShape(Rectangle())
@@ -206,6 +202,161 @@ struct EditorCanvasView: View {
                 }
                 .onEnded { _ in
                     rulerBaseAngle = nil
+                }
+        )
+    }
+
+    // MARK: - Interactive Selection Transform Box (Move / Resize / Redirect Arrow)
+
+    @ViewBuilder
+    private func selectionTransformOverlay(for item: AnnotationItem, in size: CGSize) -> some View {
+        let baseRect = denormalize(item.normalizedBoundingRect, in: size)
+        let boxRect = baseRect.insetBy(dx: -8, dy: -8)
+        let w = max(1, size.width)
+        let h = max(1, size.height)
+
+        ZStack {
+            // Dashed selection box — drag anywhere inside to move freely
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(0.001))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.white.opacity(0.95), style: StrokeStyle(lineWidth: 1.6, dash: [6, 4]))
+                        .shadow(color: .black.opacity(0.5), radius: 2)
+                )
+                .frame(width: max(28, boxRect.width), height: max(28, boxRect.height))
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .position(x: boxRect.midX, y: boxRect.midY)
+                .gesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .named("snapCanvas"))
+                        .onChanged { value in
+                            let norm = CGPoint(x: value.location.x / w, y: value.location.y / h)
+                            if value.translation == .zero {
+                                viewModel.beginHandleDrag(handle: .move, at: norm, canvasSize: size)
+                            } else {
+                                viewModel.updateHandleDrag(to: norm, canvasSize: size)
+                            }
+                        }
+                        .onEnded { value in
+                            let travel = hypot(value.translation.width, value.translation.height)
+                            viewModel.endHandleDrag()
+                            if travel < 4 && item.tool == .text {
+                                viewModel.editingTextItemID = item.id
+                                viewModel.textInputBuffer = item.text
+                                viewModel.showTextEditor = true
+                            }
+                        }
+                )
+
+            // 4 Corner Scale Handles (Phóng to / Thu nhỏ)
+            cornerHandleKnob(handle: .topLeft, at: CGPoint(x: boxRect.minX, y: boxRect.minY), canvasSize: size)
+            cornerHandleKnob(handle: .topRight, at: CGPoint(x: boxRect.maxX, y: boxRect.minY), canvasSize: size)
+            cornerHandleKnob(handle: .bottomLeft, at: CGPoint(x: boxRect.minX, y: boxRect.maxY), canvasSize: size)
+            cornerHandleKnob(handle: .bottomRight, at: CGPoint(x: boxRect.maxX, y: boxRect.maxY), canvasSize: size)
+
+            // Direct Arrow / Line Head & Tail Handles (Đổi hướng & kéo dài/thu ngắn)
+            if item.tool == .arrow || item.tool == .line {
+                let startPt = CGPoint(x: item.start.x * w, y: item.start.y * h)
+                let endPt = CGPoint(x: item.end.x * w, y: item.end.y * h)
+                let itemColor = Color(hex: item.colorHex)
+
+                endpointHandleKnob(
+                    handle: .startPoint,
+                    at: startPt,
+                    ringColor: itemColor,
+                    isHead: false,
+                    canvasSize: size
+                )
+                endpointHandleKnob(
+                    handle: .endPoint,
+                    at: endPt,
+                    ringColor: itemColor,
+                    isHead: item.tool == .arrow,
+                    canvasSize: size
+                )
+            }
+        }
+    }
+
+    private func cornerHandleKnob(
+        handle: SelectionHandle,
+        at point: CGPoint,
+        canvasSize: CGSize
+    ) -> some View {
+        let w = max(1, canvasSize.width)
+        let h = max(1, canvasSize.height)
+        return ZStack {
+            Color.clear
+                .frame(width: 34, height: 34)
+                .contentShape(Circle())
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(Color.white)
+                .frame(width: 12, height: 12)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .stroke(Color.snapAccent, lineWidth: 1.8)
+                )
+                .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+        }
+        .position(point)
+        .gesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .named("snapCanvas"))
+                .onChanged { value in
+                    let norm = CGPoint(x: value.location.x / w, y: value.location.y / h)
+                    if value.translation == .zero {
+                        viewModel.beginHandleDrag(handle: handle, at: norm, canvasSize: canvasSize)
+                    } else {
+                        viewModel.updateHandleDrag(to: norm, canvasSize: canvasSize)
+                    }
+                }
+                .onEnded { _ in
+                    viewModel.endHandleDrag()
+                }
+        )
+    }
+
+    private func endpointHandleKnob(
+        handle: SelectionHandle,
+        at point: CGPoint,
+        ringColor: Color,
+        isHead: Bool,
+        canvasSize: CGSize
+    ) -> some View {
+        let w = max(1, canvasSize.width)
+        let h = max(1, canvasSize.height)
+        return ZStack {
+            Color.clear
+                .frame(width: 42, height: 42)
+                .contentShape(Circle())
+            Circle()
+                .fill(Color.white)
+                .frame(width: isHead ? 18 : 15, height: isHead ? 18 : 15)
+                .overlay(
+                    Circle()
+                        .stroke(ringColor, lineWidth: 3)
+                )
+                .overlay {
+                    if isHead {
+                        Circle()
+                            .fill(ringColor)
+                            .frame(width: 5, height: 5)
+                    }
+                }
+                .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
+        }
+        .position(point)
+        .gesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .named("snapCanvas"))
+                .onChanged { value in
+                    let norm = CGPoint(x: value.location.x / w, y: value.location.y / h)
+                    if value.translation == .zero {
+                        viewModel.beginHandleDrag(handle: handle, at: norm, canvasSize: canvasSize)
+                    } else {
+                        viewModel.updateHandleDrag(to: norm, canvasSize: canvasSize)
+                    }
+                }
+                .onEnded { _ in
+                    viewModel.endHandleDrag()
                 }
         )
     }

@@ -414,6 +414,95 @@ struct AnnotationItem: Identifiable, Codable, Equatable {
         }
     }
 
+    var normalizedCenter: CGPoint {
+        let rect = normalizedBoundingRect
+        return CGPoint(x: rect.midX, y: rect.midY)
+    }
+
+    mutating func reverseDirection() {
+        let temp = start
+        start = end
+        end = temp
+        if !points.isEmpty {
+            points.reverse()
+        }
+    }
+
+    mutating func scaleAroundCenter(factor: CGFloat, aspect: CGFloat = 1.0, scaleStroke: Bool = true) {
+        let safeFactor = max(0.35, min(3.0, factor))
+        let center: CGPoint
+        if tool == .arrow || tool == .line {
+            center = CGPoint(x: (start.x + end.x) * 0.5, y: (start.y + end.y) * 0.5)
+        } else {
+            center = normalizedCenter
+        }
+
+        func scalePt(_ p: CodablePoint) -> CodablePoint {
+            let nx = center.x + (p.x - center.x) * safeFactor
+            let ny = center.y + (p.y - center.y) * safeFactor
+            return CodablePoint(
+                x: min(1.0, max(0.0, nx)),
+                y: min(1.0, max(0.0, ny))
+            )
+        }
+
+        _ = aspect
+        start = scalePt(start)
+        end = scalePt(end)
+        for idx in points.indices {
+            points[idx] = scalePt(points[idx])
+        }
+        if scaleStroke {
+            strokeWidth = max(2.0, min(28.0, strokeWidth * safeFactor))
+            fontSize = max(12.0, min(72.0, fontSize * safeFactor))
+        }
+    }
+
+    mutating func rotateAroundCenter(degrees: Double, canvasSize: CGSize) {
+        let w = max(1.0, canvasSize.width)
+        let h = max(1.0, canvasSize.height)
+        let rad = degrees * Double.pi / 180.0
+        let cosA = CGFloat(cos(rad))
+        let sinA = CGFloat(sin(rad))
+
+        let centerNorm: CGPoint
+        if tool == .arrow || tool == .line {
+            centerNorm = CGPoint(x: (start.x + end.x) * 0.5, y: (start.y + end.y) * 0.5)
+        } else {
+            centerNorm = normalizedCenter
+        }
+        let cx = centerNorm.x * w
+        let cy = centerNorm.y * h
+
+        func rot(_ p: CodablePoint) -> CodablePoint {
+            let dx = p.x * w - cx
+            let dy = p.y * h - cy
+            let rx = cx + dx * cosA - dy * sinA
+            let ry = cy + dx * sinA + dy * cosA
+            return CodablePoint(
+                x: min(1.0, max(0.0, rx / w)),
+                y: min(1.0, max(0.0, ry / h))
+            )
+        }
+
+        start = rot(start)
+        end = rot(end)
+        for idx in points.indices {
+            points[idx] = rot(points[idx])
+        }
+    }
+
+    mutating func clampInsideBounds() {
+        start.x = min(1.0, max(0.0, start.x))
+        start.y = min(1.0, max(0.0, start.y))
+        end.x = min(1.0, max(0.0, end.x))
+        end.y = min(1.0, max(0.0, end.y))
+        for idx in points.indices {
+            points[idx].x = min(1.0, max(0.0, points[idx].x))
+            points[idx].y = min(1.0, max(0.0, points[idx].y))
+        }
+    }
+
     private static func distanceFromPoint(_ p: CGPoint, toSegmentStart a: CGPoint, end b: CGPoint) -> CGFloat {
         let abx = b.x - a.x
         let aby = b.y - a.y
@@ -425,6 +514,16 @@ struct AnnotationItem: Identifiable, Codable, Equatable {
         let proj = CGPoint(x: a.x + t * abx, y: a.y + t * aby)
         return hypot(p.x - proj.x, p.y - proj.y)
     }
+}
+
+enum SelectionHandle: Equatable {
+    case move
+    case startPoint
+    case endPoint
+    case topLeft
+    case topRight
+    case bottomLeft
+    case bottomRight
 }
 
 struct PrivacyDetection: Identifiable, Equatable {

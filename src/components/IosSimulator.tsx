@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   ArrowUpRight,
   Circle,
   Copy,
@@ -17,6 +18,7 @@ import {
   Plus,
   Redo2,
   RotateCcw,
+  RotateCw,
   Ruler,
   ScanEye,
   SlidersHorizontal,
@@ -26,6 +28,7 @@ import {
   Undo2,
   Upload,
   ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   AnnotationTool,
@@ -284,6 +287,10 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
   const dragStartRef = useRef<NormPoint | null>(null);
   const dragPrevRef = useRef<NormPoint | null>(null);
   const draggingSelectionRef = useRef<boolean>(false);
+  const activeHandleRef = useRef<
+    'move' | 'startPoint' | 'endPoint' | 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight' | null
+  >(null);
+  const transformOriginRef = useRef<{ item: WebAnnotation; startDist: number } | null>(null);
   const rulerSideRef = useRef<number | null>(null);
   const rulerDragRef = useRef<{ startClientX: number; startClientY: number; origCenter: NormPoint } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -476,11 +483,37 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
     dragStartRef.current = pt;
     dragPrevRef.current = pt;
     rulerSideRef.current = null;
+    activeHandleRef.current = null;
+    transformOriginRef.current = null;
+
+    // Prioritize interactive handles / interior drag on the currently selected dashed box
+    if (selectedId) {
+      const sel = annotations.find((item) => item.id === selectedId);
+      if (sel) {
+        const hitHandle = hitTestSelectionHandle(sel, pt, CANVAS_W, CANVAS_H);
+        if (hitHandle) {
+          const b = getNormRect(sel);
+          const cx = b.x + b.w * 0.5;
+          const cy = b.y + b.h * 0.5;
+          const startDist = Math.max(8, Math.hypot((pt.x - cx) * CANVAS_W, (pt.y - cy) * CANVAS_H));
+          activeHandleRef.current = hitHandle;
+          transformOriginRef.current = { item: sel, startDist };
+          draggingSelectionRef.current = true;
+          if (loupeEnabled && (hitHandle === 'startPoint' || hitHandle === 'endPoint' || hitHandle === 'move')) {
+            setLoupePoint(pt);
+          }
+          pushUndo(annotations);
+          return;
+        }
+      }
+    }
 
     if (activeTool === 'select') {
       const hit = [...annotations].reverse().find((item) => hitTestAnnotation(item, pt));
       if (hit) {
         setSelectedId(hit.id);
+        activeHandleRef.current = 'move';
+        transformOriginRef.current = { item: hit, startDist: 10 };
         draggingSelectionRef.current = true;
         if (loupeEnabled) setLoupePoint(pt);
         pushUndo(annotations);
@@ -546,22 +579,91 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     let pt = toNormalized(e);
 
-    if (activeTool === 'select' && draggingSelectionRef.current && selectedId && dragPrevRef.current) {
-      const dx = pt.x - dragPrevRef.current.x;
-      const dy = pt.y - dragPrevRef.current.y;
-      dragPrevRef.current = pt;
-      if (loupeEnabled) setLoupePoint(pt);
-      setAnnotations((prev) =>
-        prev.map((item) => {
-          if (item.id !== selectedId) return item;
-          return {
-            ...item,
-            start: { x: item.start.x + dx, y: item.start.y + dy },
-            end: { x: item.end.x + dx, y: item.end.y + dy },
-            points: item.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
+    if (
+      draggingSelectionRef.current &&
+      activeHandleRef.current &&
+      transformOriginRef.current &&
+      selectedId &&
+      dragStartRef.current
+    ) {
+      const handle = activeHandleRef.current;
+      const { item: origin, startDist } = transformOriginRef.current;
+      const dx = pt.x - dragStartRef.current.x;
+      const dy = pt.y - dragStartRef.current.y;
+
+      let nextItem: WebAnnotation = origin;
+      if (handle === 'move') {
+        nextItem = {
+          ...origin,
+          start: { x: origin.start.x + dx, y: origin.start.y + dy },
+          end: { x: origin.end.x + dx, y: origin.end.y + dy },
+          points: origin.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
+        };
+        if (loupeEnabled) setLoupePoint(pt);
+      } else if (handle === 'startPoint') {
+        const target =
+          (origin.tool === 'arrow' || origin.tool === 'line') && smartSnap
+            ? snapNormPoint(origin.end, pt, CANVAS_W / CANVAS_H)
+            : pt;
+        nextItem = { ...origin, start: target };
+        if (loupeEnabled) setLoupePoint(target);
+      } else if (handle === 'endPoint') {
+        const target =
+          (origin.tool === 'arrow' || origin.tool === 'line') && smartSnap
+            ? snapNormPoint(origin.start, pt, CANVAS_W / CANVAS_H)
+            : pt;
+        nextItem = { ...origin, end: target };
+        if (loupeEnabled) setLoupePoint(target);
+      } else {
+        if (
+          origin.tool === 'arrow' ||
+          origin.tool === 'line' ||
+          origin.tool === 'pen' ||
+          origin.tool === 'highlighter' ||
+          origin.tool === 'stepBadge' ||
+          origin.tool === 'text' ||
+          origin.tool === 'magnifier'
+        ) {
+          const b = getNormRect(origin);
+          const cx = origin.tool === 'arrow' || origin.tool === 'line' ? (origin.start.x + origin.end.x) * 0.5 : b.x + b.w * 0.5;
+          const cy = origin.tool === 'arrow' || origin.tool === 'line' ? (origin.start.y + origin.end.y) * 0.5 : b.y + b.h * 0.5;
+          const currDist = Math.hypot((pt.x - cx) * CANVAS_W, (pt.y - cy) * CANVAS_H);
+          const ratio = Math.max(0.35, Math.min(3.0, currDist / Math.max(8, startDist)));
+          const scalePt = (p: NormPoint): NormPoint => ({
+            x: Math.min(1, Math.max(0, cx + (p.x - cx) * ratio)),
+            y: Math.min(1, Math.max(0, cy + (p.y - cy) * ratio)),
+          });
+          nextItem = {
+            ...origin,
+            start: scalePt(origin.start),
+            end: scalePt(origin.end),
+            points: origin.points.map(scalePt),
+            strokeWidth: Math.max(2, Math.min(28, origin.strokeWidth * ratio)),
           };
-        })
-      );
+        } else {
+          const b = getNormRect(origin);
+          const anchor =
+            handle === 'topLeft'
+              ? { x: b.x + b.w, y: b.y + b.h }
+              : handle === 'topRight'
+                ? { x: b.x, y: b.y + b.h }
+                : handle === 'bottomLeft'
+                  ? { x: b.x + b.w, y: b.y }
+                  : { x: b.x, y: b.y };
+          const minX = Math.min(anchor.x, pt.x);
+          const minY = Math.min(anchor.y, pt.y);
+          const maxX = Math.max(anchor.x, pt.x);
+          const maxY = Math.max(anchor.y, pt.y);
+          nextItem = {
+            ...origin,
+            start: { x: minX, y: minY },
+            end: { x: Math.max(minX + 0.03, maxX), y: Math.max(minY + 0.03, maxY) },
+          };
+        }
+        if (loupeEnabled) setLoupePoint(pt);
+      }
+
+      setAnnotations((prev) => prev.map((item) => (item.id === selectedId ? nextItem : item)));
       return;
     }
 
@@ -610,6 +712,8 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
   const handlePointerUp = () => {
     setLoupePoint(null);
     draggingSelectionRef.current = false;
+    activeHandleRef.current = null;
+    transformOriginRef.current = null;
     dragStartRef.current = null;
     dragPrevRef.current = null;
     rulerSideRef.current = null;
@@ -1022,9 +1126,97 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                 )}
 
                 {selectedId ? (
-                  <div className="flex items-center justify-between rounded-xl border border-white/10 bg-slate-900/95 px-3 py-1.5 backdrop-blur">
-                    <span className="text-xs font-medium text-slate-300">Selected Layer</span>
-                    <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-between gap-1.5 rounded-xl border border-white/12 bg-slate-900/95 px-2.5 py-1.5 backdrop-blur">
+                    <span className="truncate text-[11px] font-semibold text-slate-200">
+                      {annotations.find((a) => a.id === selectedId)?.tool === 'arrow'
+                        ? 'Arrow'
+                        : annotations.find((a) => a.id === selectedId)?.tool === 'line'
+                          ? 'Line'
+                          : 'Selected'}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {(annotations.find((a) => a.id === selectedId)?.tool === 'arrow' ||
+                        annotations.find((a) => a.id === selectedId)?.tool === 'line') && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              pushUndo(annotations);
+                              setAnnotations((prev) =>
+                                prev.map((a) =>
+                                  a.id === selectedId ? { ...a, start: a.end, end: a.start } : a
+                                )
+                              );
+                            }}
+                            className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
+                            aria-label="Flip direction"
+                            title="Reverse arrow direction"
+                          >
+                            <ArrowLeftRight className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              pushUndo(annotations);
+                              setAnnotations((prev) =>
+                                prev.map((a) =>
+                                  a.id === selectedId ? rotateWebAnnotation(a, -15, CANVAS_W, CANVAS_H) : a
+                                )
+                              );
+                            }}
+                            className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
+                            aria-label="Rotate left"
+                            title="Rotate -15°"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              pushUndo(annotations);
+                              setAnnotations((prev) =>
+                                prev.map((a) =>
+                                  a.id === selectedId ? rotateWebAnnotation(a, 15, CANVAS_W, CANVAS_H) : a
+                                )
+                              );
+                            }}
+                            className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
+                            aria-label="Rotate right"
+                            title="Rotate +15°"
+                          >
+                            <RotateCw className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pushUndo(annotations);
+                          setAnnotations((prev) =>
+                            prev.map((a) => (a.id === selectedId ? scaleWebAnnotation(a, 0.85) : a))
+                          );
+                        }}
+                        className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
+                        aria-label="Scale down"
+                        title="Smaller"
+                      >
+                        <ZoomOut className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pushUndo(annotations);
+                          setAnnotations((prev) =>
+                            prev.map((a) => (a.id === selectedId ? scaleWebAnnotation(a, 1.18) : a))
+                          );
+                        }}
+                        className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
+                        aria-label="Scale up"
+                        title="Larger"
+                      >
+                        <ZoomIn className="h-3.5 w-3.5" />
+                      </button>
+                      <div className="mx-0.5 h-4 w-px bg-white/15" />
                       <button
                         type="button"
                         onClick={() => {
@@ -1041,7 +1233,7 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                           setAnnotations((prev) => [...prev, copy]);
                           setSelectedId(copy.id);
                         }}
-                        className="rounded-lg p-1.5 text-slate-200 hover:bg-white/10"
+                        className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
                         aria-label="Duplicate"
                       >
                         <Copy className="h-3.5 w-3.5" />
@@ -1049,7 +1241,7 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                       <button
                         type="button"
                         onClick={deleteSelected}
-                        className="rounded-lg p-1.5 text-rose-400 hover:bg-white/10"
+                        className="rounded-lg bg-rose-500/15 p-1.5 text-rose-400 hover:bg-rose-500/25"
                         aria-label="Delete"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -1996,14 +2188,139 @@ function renderSceneComposition(
 
     if (isPreview && item.id === selectedId) {
       const b = getNormRect(item);
+      const bx = b.x * width - 7;
+      const by = b.y * height - 7;
+      const bw = b.w * width + 14;
+      const bh = b.h * height + 14;
+
       ctx.save();
-      ctx.strokeStyle = '#38BDF8';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([5, 4]);
-      ctx.strokeRect(b.x * width - 5, b.y * height - 5, b.w * width + 10, b.h * height + 10);
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.setLineDash([]);
+
+      // 4 Corner scale handles
+      const corners = [
+        [bx, by],
+        [bx + bw, by],
+        [bx, by + bh],
+        [bx + bw, by + bh],
+      ];
+      for (const [cx, cy] of corners) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = '#FF2D55';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(cx - 5, cy - 5, 10, 10, 3);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Endpoint handles for arrow & line direction control
+      if (item.tool === 'arrow' || item.tool === 'line') {
+        const endpoints: Array<[number, number, boolean]> = [
+          [item.start.x * width, item.start.y * height, false],
+          [item.end.x * width, item.end.y * height, item.tool === 'arrow'],
+        ];
+        for (const [ex, ey, isHead] of endpoints) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.strokeStyle = item.color;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(ex, ey, isHead ? 7.5 : 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          if (isHead) {
+            ctx.fillStyle = item.color;
+            ctx.beginPath();
+            ctx.arc(ex, ey, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
       ctx.restore();
     }
   }
+}
+
+function hitTestSelectionHandle(
+  item: WebAnnotation,
+  pt: NormPoint,
+  width: number,
+  height: number
+): 'move' | 'startPoint' | 'endPoint' | 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight' | null {
+  const px = pt.x * width;
+  const py = pt.y * height;
+
+  if (item.tool === 'arrow' || item.tool === 'line') {
+    const sx = item.start.x * width;
+    const sy = item.start.y * height;
+    const ex = item.end.x * width;
+    const ey = item.end.y * height;
+    if (Math.hypot(px - ex, py - ey) <= 18) return 'endPoint';
+    if (Math.hypot(px - sx, py - sy) <= 18) return 'startPoint';
+  }
+
+  const b = getNormRect(item);
+  const bx = b.x * width - 7;
+  const by = b.y * height - 7;
+  const bw = b.w * width + 14;
+  const bh = b.h * height + 14;
+
+  const corners: Array<['topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight', number, number]> = [
+    ['topLeft', bx, by],
+    ['topRight', bx + bw, by],
+    ['bottomLeft', bx, by + bh],
+    ['bottomRight', bx + bw, by + bh],
+  ];
+  for (const [name, cx, cy] of corners) {
+    if (Math.hypot(px - cx, py - cy) <= 14) return name;
+  }
+
+  if (px >= bx - 6 && px <= bx + bw + 6 && py >= by - 6 && py <= by + bh + 6) {
+    return 'move';
+  }
+  return null;
+}
+
+function rotateWebAnnotation(item: WebAnnotation, degrees: number, width: number, height: number): WebAnnotation {
+  const cx = ((item.start.x + item.end.x) * 0.5) * width;
+  const cy = ((item.start.y + item.end.y) * 0.5) * height;
+  const rad = (degrees * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const rot = (p: NormPoint): NormPoint => {
+    const dx = p.x * width - cx;
+    const dy = p.y * height - cy;
+    return {
+      x: Math.min(1, Math.max(0, (cx + dx * cos - dy * sin) / width)),
+      y: Math.min(1, Math.max(0, (cy + dx * sin + dy * cos) / height)),
+    };
+  };
+  return {
+    ...item,
+    start: rot(item.start),
+    end: rot(item.end),
+    points: item.points.map(rot),
+  };
+}
+
+function scaleWebAnnotation(item: WebAnnotation, factor: number): WebAnnotation {
+  const b = getNormRect(item);
+  const cx = item.tool === 'arrow' || item.tool === 'line' ? (item.start.x + item.end.x) * 0.5 : b.x + b.w * 0.5;
+  const cy = item.tool === 'arrow' || item.tool === 'line' ? (item.start.y + item.end.y) * 0.5 : b.y + b.h * 0.5;
+  const scalePt = (p: NormPoint): NormPoint => ({
+    x: Math.min(1, Math.max(0, cx + (p.x - cx) * factor)),
+    y: Math.min(1, Math.max(0, cy + (p.y - cy) * factor)),
+  });
+  return {
+    ...item,
+    start: scalePt(item.start),
+    end: scalePt(item.end),
+    points: item.points.map(scalePt),
+    strokeWidth: Math.max(2, Math.min(28, item.strokeWidth * factor)),
+  };
 }
 
 function canvasToBlob(

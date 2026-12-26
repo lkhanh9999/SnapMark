@@ -156,12 +156,13 @@ struct ThumbZoneToolbarView: View {
     }
 
     private func selectedActionBar(for item: AnnotationItem) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 6) {
             Text(item.tool.displayName)
                 .font(.caption.weight(.semibold))
-                .foregroundColor(.white.opacity(0.85))
+                .foregroundColor(.white.opacity(0.88))
+                .lineLimit(1)
 
-            Spacer()
+            Spacer(minLength: 4)
 
             if item.tool == .text {
                 Button {
@@ -172,33 +173,76 @@ struct ThumbZoneToolbarView: View {
                     Label("Edit", systemImage: "pencil")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.white.opacity(0.14))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .frame(height: 32)
+                        .background(Color.white.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
             }
 
-            Button {
+            if item.tool == .arrow || item.tool == .line {
+                actionIconButton(systemImage: "arrow.left.arrow.right", label: "Reverse direction") {
+                    viewModel.flipSelectedDirection()
+                }
+                actionIconButton(systemImage: "rotate.left", label: "Rotate counter-clockwise") {
+                    viewModel.rotateSelected(by: -15)
+                }
+                actionIconButton(systemImage: "rotate.right", label: "Rotate clockwise") {
+                    viewModel.rotateSelected(by: 15)
+                }
+            }
+
+            if item.tool != .crop {
+                actionIconButton(systemImage: "minus.magnifyingglass", label: "Make smaller") {
+                    viewModel.scaleSelected(by: 0.85)
+                }
+                actionIconButton(systemImage: "plus.magnifyingglass", label: "Make larger") {
+                    viewModel.scaleSelected(by: 1.18)
+                }
+            }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.14))
+                .frame(width: 1, height: 18)
+                .padding(.horizontal, 2)
+
+            actionIconButton(systemImage: "plus.square.on.square", label: "Duplicate") {
                 viewModel.duplicateSelected()
-            } label: {
-                Image(systemName: "plus.square.on.square")
-                    .frame(width: 36, height: 32)
             }
 
             Button(role: .destructive) {
                 viewModel.deleteSelected()
             } label: {
                 Image(systemName: "trash")
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.red)
-                    .frame(width: 36, height: 32)
+                    .frame(width: 32, height: 32)
+                    .background(Color.red.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
+            .accessibilityLabel("Delete")
         }
         .foregroundColor(.white)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .padding(.horizontal, 14)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+        )
+        .padding(.horizontal, 12)
+    }
+
+    private func actionIconButton(systemImage: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: 32, height: 32)
+                .background(Color.white.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .accessibilityLabel(label)
     }
 
     private var nibAndStyleDrawer: some View {

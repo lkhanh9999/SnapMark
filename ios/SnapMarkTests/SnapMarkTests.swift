@@ -118,4 +118,35 @@ final class SnapMarkTests: XCTestCase {
             XCTAssertGreaterThan(encoded.data.count, 0)
         }
     }
+
+    func testAnnotationTransformHelpers() {
+        var arrow = AnnotationItem(
+            tool: .arrow,
+            start: CodablePoint(x: 0.2, y: 0.5),
+            end: CodablePoint(x: 0.8, y: 0.5),
+            strokeWidth: 6.0
+        )
+
+        // Reverse direction swaps tail and tip
+        arrow.reverseDirection()
+        XCTAssertEqual(arrow.start.x, 0.8, accuracy: 0.0001)
+        XCTAssertEqual(arrow.end.x, 0.2, accuracy: 0.0001)
+
+        // Scale around center grows length and stroke width
+        let prevLength = abs(arrow.end.x - arrow.start.x)
+        arrow.scaleAroundCenter(factor: 1.2)
+        XCTAssertGreaterThan(abs(arrow.end.x - arrow.start.x), prevLength)
+        XCTAssertGreaterThan(arrow.strokeWidth, 6.0)
+
+        // Rotate 90 degrees around center on a square canvas
+        var horiz = AnnotationItem(
+            tool: .arrow,
+            start: CodablePoint(x: 0.3, y: 0.5),
+            end: CodablePoint(x: 0.7, y: 0.5)
+        )
+        horiz.rotateAroundCenter(degrees: 90, canvasSize: CGSize(width: 500, height: 500))
+        XCTAssertEqual(horiz.start.x, 0.5, accuracy: 0.001)
+        XCTAssertEqual(horiz.end.x, 0.5, accuracy: 0.001)
+        XCTAssertNotEqual(horiz.start.y, horiz.end.y, accuracy: 0.1)
+    }
 }

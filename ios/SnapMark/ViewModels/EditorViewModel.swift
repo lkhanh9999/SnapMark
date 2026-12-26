@@ -52,6 +52,10 @@ final class EditorViewModel: ObservableObject {
     private var dragStartNormalized: CGPoint?
     private var dragPreviousNormalized: CGPoint?
     private var isDraggingSelectedItem = false
+    private var activeSelectionHandle: SelectionHandle?
+    private var transformOriginItem: AnnotationItem?
+    private var transformStartDistance: CGFloat = 0.0
+    private var lastCanvasSize: CGSize = CGSize(width: 400, height: 700)
     private var activeRulerEdgeSign: CGFloat?
     private var toastTask: Task<Void, Never>?
 
@@ -409,6 +413,152 @@ final class EditorViewModel: ObservableObject {
            let idx = annotations.firstIndex(where: { $0.id == id }) {
             annotations[idx].opacity = opacity
         }
+    }
+
+    func flipSelectedDirection() {
+        guard let id = selectedAnnotationID,
+              let idx = annotations.firstIndex(where: { $0.id == id }) else { return }
+        pushUndoSnapshot()
+        annotations[idx].reverseDirection()
+        impactLight()
+    }
+
+    func rotateSelected(by degrees: Double) {
+        guard let id = selectedAnnotationID,
+              let idx = annotations.firstIndex(where: { $0.id == id }) else { return }
+        pushUndoSnapshot()
+        annotations[idx].rotateAroundCenter(degrees: degrees, canvasSize: lastCanvasSize)
+        impactLight()
+    }
+
+    func scaleSelected(by factor: CGFloat) {
+        guard let id = selectedAnnotationID,
+              let idx = annotations.firstIndex(where: { $0.id == id }) else { return }
+        pushUndoSnapshot()
+        let aspect = lastCanvasSize.width / max(1, lastCanvasSize.height)
+        annotations[idx].scaleAroundCenter(factor: factor, aspect: aspect, scaleStroke: true)
+        impactLight()
+    }
+
+    // MARK: - Interactive Selection Box Handle Gestures
+
+    func beginHandleDrag(handle: SelectionHandle, at normalized: CGPoint, canvasSize: CGSize) {
+        lastCanvasSize = canvasSize
+        guard let id = selectedAnnotationID,
+              let item = annotations.first(where: { $0.id == id }) else { return }
+        let clamped = clampNormalized(normalized)
+        activeSelectionHandle = handle
+        transformOriginItem = item
+        dragStartNormalized = clamped
+        dragPreviousNormalized = clamped
+        let center = item.normalizedCenter
+        transformStartDistance = max(0.02, hypot(
+            (clamped.x - center.x) * max(1, canvasSize.width),
+            (clamped.y - center.y) * max(1, canvasSize.height)
+        ))
+        pushUndoSnapshot()
+        if loupeEnabled && (handle == .startPoint || handle == .endPoint || handle == .move) {
+            loupeNormalizedPoint = clamped
+        }
+        impactLight()
+    }
+
+    func updateHandleDrag(to normalized: CGPoint, canvasSize: CGSize) {
+        lastCanvasSize = canvasSize
+        guard let handle = activeSelectionHandle,
+              let id = selectedAnnotationID,
+              let idx = annotations.firstIndex(where: { $0.id == id }),
+              let origin = transformOriginItem,
+              let startDrag = dragStartNormalized else { return }
+
+        let clamped = clampNormalized(normalized)
+        var updated = origin
+
+        switch handle {
+        case .move:
+            let dx = clamped.x - startDrag.x
+            let dy = clamped.y - startDrag.y
+            updated.translate(dx: dx, dy: dy)
+            annotations[idx] = updated
+            if loupeEnabled {
+                loupeNormalizedPoint = clamped
+            }
+
+        case .startPoint:
+            var target = clamped
+            if (origin.tool == .arrow || origin.tool == .line) && smartAngleSnap {
+                let aspect = canvasSize.width / max(1, canvasSize.height)
+                target = Self.snapPoint(from: origin.end.cgPoint, to: clamped, imageAspect: aspect)
+            }
+            updated.start = CodablePoint(target)
+            annotations[idx] = updated
+            if loupeEnabled {
+                loupeNormalizedPoint = target
+            }
+
+        case .endPoint:
+            var target = clamped
+            if (origin.tool == .arrow || origin.tool == .line) && smartAngleSnap {
+                let aspect = canvasSize.width / max(1, canvasSize.height)
+                target = Self.snapPoint(from: origin.start.cgPoint, to: clamped, imageAspect: aspect)
+            }
+            updated.end = CodablePoint(target)
+            annotations[idx] = updated
+            if loupeEnabled {
+                loupeNormalizedPoint = target
+            }
+
+        case .topLeft, .topRight, .bottomLeft, .bottomRight:
+            if origin.tool == .arrow || origin.tool == .line || origin.tool == .pen || origin.tool == .highlighter || origin.tool == .stepBadge || origin.tool == .text || origin.tool == .magnifier {
+                let center = origin.normalizedCenter
+                let currDist = hypot(
+                    (clamped.x - center.x) * max(1, canvasSize.width),
+                    (clamped.y - center.y) * max(1, canvasSize.height)
+                )
+                let ratio = max(0.35, min(3.0, currDist / max(8, transformStartDistance)))
+                if origin.tool == .magnifier {
+                    let radius = max(0.05, min(0.38, hypot(clamped.x - origin.start.x, clamped.y - origin.start.y)))
+                    updated.end = CodablePoint(CGPoint(x: min(1, origin.start.x + radius), y: origin.start.y))
+                } else if origin.tool == .text {
+                    updated.fontSize = max(12.0, min(72.0, origin.fontSize * ratio))
+                } else {
+                    let aspect = canvasSize.width / max(1, canvasSize.height)
+                    updated.scaleAroundCenter(factor: ratio, aspect: aspect, scaleStroke: true)
+                }
+                annotations[idx] = updated
+            } else {
+                let rect = origin.normalizedBoundingRect
+                let anchor: CGPoint
+                switch handle {
+                case .topLeft:
+                    anchor = CGPoint(x: rect.maxX, y: rect.maxY)
+                case .topRight:
+                    anchor = CGPoint(x: rect.minX, y: rect.maxY)
+                case .bottomLeft:
+                    anchor = CGPoint(x: rect.maxX, y: rect.minY)
+                default:
+                    anchor = CGPoint(x: rect.minX, y: rect.minY)
+                }
+                let minX = min(anchor.x, clamped.x)
+                let minY = min(anchor.y, clamped.y)
+                let maxX = max(anchor.x, clamped.x)
+                let maxY = max(anchor.y, clamped.y)
+                updated.start = CodablePoint(CGPoint(x: minX, y: minY))
+                updated.end = CodablePoint(CGPoint(x: max(minX + 0.03, maxX), y: max(minY + 0.03, maxY)))
+                annotations[idx] = updated
+            }
+            if loupeEnabled {
+                loupeNormalizedPoint = clamped
+            }
+        }
+    }
+
+    func endHandleDrag() {
+        activeSelectionHandle = nil
+        transformOriginItem = nil
+        dragStartNormalized = nil
+        dragPreviousNormalized = nil
+        loupeNormalizedPoint = nil
     }
 
     func resetCrop() {

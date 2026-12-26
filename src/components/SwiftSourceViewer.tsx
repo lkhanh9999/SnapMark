@@ -15,6 +15,7 @@ import editorContainerViewSwift from '../../ios/SnapMark/Views/EditorContainerVi
 import homeImportViewSwift from '../../ios/SnapMark/Views/HomeImportView.swift?raw';
 import privacyScanSheetSwift from '../../ios/SnapMark/Views/PrivacyScanSheet.swift?raw';
 import snapMarkTestsSwift from '../../ios/SnapMarkTests/SnapMarkTests.swift?raw';
+import appIconContentsJson from '../../ios/SnapMark/Assets.xcassets/AppIcon.appiconset/Contents.json?raw';
 
 interface SourceFileEntry {
   path: string;
@@ -101,6 +102,12 @@ const SOURCE_FILES: SourceFileEntry[] = [
     role: 'Photo Library & Camera permission keys',
     language: 'XML',
     content: infoPlist,
+  },
+  {
+    path: 'ios/SnapMark/Assets.xcassets/AppIcon.appiconset/Contents.json',
+    role: '1024x1024 universal iOS AppIcon asset catalog manifest',
+    language: 'JSON',
+    content: appIconContentsJson,
   },
   {
     path: 'ios/SnapMarkTests/SnapMarkTests.swift',

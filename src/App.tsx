@@ -33,13 +33,19 @@ export default function App() {
       {/* 3-Zone Top Bar Contract */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
-          {/* Zone 1: Single-line Wordmark */}
+          {/* Zone 1: Single-line Wordmark + App Icon */}
           <button
             type="button"
             onClick={() => setActiveTab('simulator')}
-            className="font-display text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="flex items-center gap-2.5 font-display text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
-            SnapMark
+            <img
+              src="/src/assets/images/snapmark_app_icon_1798302288714.jpg"
+              alt="SnapMark iOS App Icon"
+              referrerPolicy="no-referrer"
+              className="h-8 w-8 rounded-[9px] border border-slate-200/80 object-cover shadow-sm"
+            />
+            <span>SnapMark</span>
           </button>
 
           {/* Zone 2: 4 Single-line Navigation Links */}

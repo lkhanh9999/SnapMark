@@ -1,0 +1,329 @@
+import SwiftUI
+
+struct ThumbZoneToolbarView: View {
+    @ObservedObject var viewModel: EditorViewModel
+    @State private var showStyleDrawer = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            // 1. Contextual Floating Bars (Ruler Controls / Selected Item / Nib & Opacity Drawer)
+            if viewModel.ruler.isVisible {
+                rulerControlsStrip
+            }
+
+            if let selected = viewModel.selectedAnnotation {
+                selectedActionBar(for: selected)
+            } else if showStyleDrawer {
+                nibAndStyleDrawer
+            }
+
+            // 2. Scientific 4-Category Dock optimized for iPhone 11 Pro Max+ Thumb Reach
+            VStack(spacing: 6) {
+                // Top Row: 4 Clean Tool Category Tabs + Quick Ruler Toggle
+                HStack(spacing: 6) {
+                    ForEach(ToolGroup.allCases) { group in
+                        let active = viewModel.activeGroup == group
+                        Button {
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                viewModel.selectGroup(group)
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: group.systemImage)
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(group.title)
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            .foregroundColor(active ? .white : .white.opacity(0.62))
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .background(active ? Color.white.opacity(0.16) : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                        }
+                    }
+
+                    Button {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            viewModel.toggleRuler()
+                        }
+                    } label: {
+                        Image(systemName: "ruler")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(viewModel.ruler.isVisible ? .white : .white.opacity(0.72))
+                            .frame(width: 38, height: 32)
+                            .background(viewModel.ruler.isVisible ? Color.snapAccent : Color.white.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                    }
+                    .accessibilityLabel("Toggle straightedge ruler")
+                }
+
+                Divider()
+                    .background(Color.white.opacity(0.1))
+
+                // Bottom Row: Active Group Tools (Evenly Spaced, Zero Crowding) + Nib/Color Button
+                HStack(spacing: 6) {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            showStyleDrawer.toggle()
+                        }
+                    } label: {
+                        VStack(spacing: 2) {
+                            Circle()
+                                .fill(Color(hex: viewModel.activeColorHex).opacity(viewModel.strokeOpacity))
+                                .frame(width: 22, height: 22)
+                                .overlay(Circle().stroke(Color.white, lineWidth: 1.8))
+                            Text("\(Int(viewModel.strokeWidth))pt")
+                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .foregroundColor(.white.opacity(0.8))
+                        }
+                        .frame(width: 48, height: 48)
+                        .background(showStyleDrawer ? Color.white.opacity(0.18) : Color.white.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .accessibilityLabel("Nib style, size, opacity, and color")
+
+                    HStack(spacing: 6) {
+                        ForEach(viewModel.activeGroup.tools) { tool in
+                            toolButton(tool)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
+            )
+            .padding(.horizontal, 12)
+        }
+    }
+
+    private func toolButton(_ tool: AnnotationTool) -> some View {
+        let isActive = viewModel.activeTool == tool
+        return Button {
+            viewModel.selectTool(tool)
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: tool.systemImage)
+                    .font(.system(size: 16, weight: .semibold))
+                Text(tool.displayName)
+                    .font(.system(size: 10, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundColor(isActive ? .white : .white.opacity(0.76))
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(isActive ? Color.snapAccent : Color.white.opacity(0.05))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private var rulerControlsStrip: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "ruler")
+                .font(.caption.weight(.semibold))
+                .foregroundColor(.snapAccent)
+
+            Slider(
+                value: Binding(
+                    get: { viewModel.ruler.angleDegrees },
+                    set: { viewModel.setRulerAngle($0) }
+                ),
+                in: -90...90,
+                step: 1
+            )
+            .tint(.snapAccent)
+
+            ForEach([0.0, 45.0, 90.0], id: \.self) { deg in
+                Button("\(Int(deg))°") {
+                    viewModel.setRulerAngle(deg)
+                }
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundColor(abs(viewModel.ruler.angleDegrees - deg) < 1 ? .white : .white.opacity(0.75))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(abs(viewModel.ruler.angleDegrees - deg) < 1 ? Color.snapAccent : Color.white.opacity(0.1))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 12)
+    }
+
+    private func selectedActionBar(for item: AnnotationItem) -> some View {
+        HStack(spacing: 12) {
+            Text(item.tool.displayName)
+                .font(.caption.weight(.semibold))
+                .foregroundColor(.white.opacity(0.85))
+
+            Spacer()
+
+            if item.tool == .text {
+                Button {
+                    viewModel.editingTextItemID = item.id
+                    viewModel.textInputBuffer = item.text
+                    viewModel.showTextEditor = true
+                } label: {
+                    Label("Edit", systemImage: "pencil")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+
+            Button {
+                viewModel.duplicateSelected()
+            } label: {
+                Image(systemName: "plus.square.on.square")
+                    .frame(width: 36, height: 32)
+            }
+
+            Button(role: .destructive) {
+                viewModel.deleteSelected()
+            } label: {
+                Image(systemName: "trash")
+                    .foregroundColor(.red)
+                    .frame(width: 36, height: 32)
+            }
+        }
+        .foregroundColor(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 14)
+    }
+
+    private var nibAndStyleDrawer: some View {
+        VStack(spacing: 10) {
+            // 1. Nib Styles (Round, Fountain, Chisel, Dashed, Fine)
+            HStack(spacing: 6) {
+                ForEach(PenNibStyle.allCases) { nib in
+                    let active = viewModel.activeNibStyle == nib
+                    Button {
+                        viewModel.applyNibStyle(nib)
+                    } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: nib.systemImage)
+                                .font(.system(size: 13, weight: .semibold))
+                            Text(nib.displayName)
+                                .font(.system(size: 10, weight: .medium))
+                        }
+                        .foregroundColor(active ? .white : .white.opacity(0.72))
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(active ? Color.snapAccent : Color.white.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                    }
+                }
+            }
+
+            // 2. Stroke Width Presets (XS - XL) + Fine Slider
+            HStack(spacing: 8) {
+                ForEach(StrokeSizePreset.presets) { preset in
+                    let active = abs(viewModel.strokeWidth - preset.width) < 1.2
+                    Button {
+                        viewModel.applyStrokeSize(preset.width)
+                    } label: {
+                        Text(preset.label)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(active ? .white : .white.opacity(0.75))
+                            .frame(width: 30, height: 28)
+                            .background(active ? Color.snapAccent : Color.white.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                    }
+                }
+
+                Slider(
+                    value: Binding(
+                        get: { viewModel.strokeWidth },
+                        set: { viewModel.applyStrokeSize($0) }
+                    ),
+                    in: 1.5...20,
+                    step: 0.5
+                )
+                .tint(.snapAccent)
+            }
+
+            // 3. Ink Density / Opacity (Light - Bold)
+            HStack(spacing: 10) {
+                Text("Ink \(Int(viewModel.strokeOpacity * 100))%")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.8))
+                    .frame(width: 58, alignment: .leading)
+
+                Slider(
+                    value: Binding(
+                        get: { viewModel.strokeOpacity },
+                        set: { viewModel.applyOpacity($0) }
+                    ),
+                    in: 0.2...1.0,
+                    step: 0.05
+                )
+                .tint(.snapAccent)
+
+                Toggle(isOn: $viewModel.smartAngleSnap) {
+                    Text("Snap")
+                        .font(.caption2.weight(.semibold))
+                }
+                .toggleStyle(.button)
+                .tint(viewModel.smartAngleSnap ? .snapAccent : .gray)
+
+                Toggle(isOn: $viewModel.loupeEnabled) {
+                    Text("Loupe")
+                        .font(.caption2.weight(.semibold))
+                }
+                .toggleStyle(.button)
+                .tint(viewModel.loupeEnabled ? .snapAccent : .gray)
+            }
+
+            // 4. Color Swatches
+            HStack(spacing: 10) {
+                ForEach(ColorPreset.presets) { preset in
+                    Button {
+                        viewModel.recolorSelected(preset.hex)
+                    } label: {
+                        Circle()
+                            .fill(Color(hex: preset.hex))
+                            .frame(width: 26, height: 26)
+                            .overlay(
+                                Circle()
+                                    .stroke(Color.white, lineWidth: viewModel.activeColorHex == preset.hex ? 2.5 : 0.8)
+                            )
+                            .frame(width: 32, height: 32)
+                    }
+                }
+                Spacer()
+            }
+
+            if viewModel.cropRect != nil {
+                HStack {
+                    Text("Crop applied")
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.75))
+                    Spacer()
+                    Button("Reset Crop") {
+                        viewModel.resetCrop()
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.snapAccent)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+        )
+        .padding(.horizontal, 12)
+    }
+}

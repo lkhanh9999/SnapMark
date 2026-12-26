@@ -1,0 +1,63 @@
+name: SnapMark
+options:
+  bundleIdPrefix: com.snapmark
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+
+targets:
+  SnapMark:
+    type: application
+    platform: iOS
+    sources:
+      - path: SnapMark
+        excludes:
+          - "**/*.md"
+    settings:
+      base:
+        INFOPLIST_FILE: SnapMark/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: com.snapmark.ios
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SUPPORTS_MACCATALYST: NO
+
+  SnapMarkTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: SnapMarkTests
+    dependencies:
+      - target: SnapMark
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.snapmark.ios.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SnapMark.app/$(BUNDLE_EXECUTABLE_NAME)"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  SnapMark:
+    build:
+      targets:
+        SnapMark: all
+        SnapMarkTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - SnapMarkTests
+    archive:
+      config: Release

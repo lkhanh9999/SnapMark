@@ -127,7 +127,7 @@ final class EditorViewModel: ObservableObject {
             if let hit = annotations.reversed().first(where: { $0.hitTest(normalizedPoint: clamped) }) {
                 selectedAnnotationID = hit.id
                 isDraggingSelectedItem = true
-                loupeNormalizedPoint = loupeEnabled ? clamped : nil
+                loupeNormalizedPoint = nil
                 pushUndoSnapshot()
                 impactLight()
             } else {
@@ -214,7 +214,7 @@ final class EditorViewModel: ObservableObject {
             let dy = clamped.y - prev.y
             annotations[idx].translate(dx: dx, dy: dy)
             dragPreviousNormalized = clamped
-            loupeNormalizedPoint = loupeEnabled ? clamped : nil
+            loupeNormalizedPoint = nil
             return
         }
 
@@ -457,9 +457,7 @@ final class EditorViewModel: ObservableObject {
             (clamped.y - center.y) * max(1, canvasSize.height)
         ))
         pushUndoSnapshot()
-        if loupeEnabled && (handle == .startPoint || handle == .endPoint || handle == .move) {
-            loupeNormalizedPoint = clamped
-        }
+        loupeNormalizedPoint = nil
         impactLight()
     }
 
@@ -473,6 +471,7 @@ final class EditorViewModel: ObservableObject {
 
         let clamped = clampNormalized(normalized)
         var updated = origin
+        loupeNormalizedPoint = nil
 
         switch handle {
         case .move:
@@ -480,9 +479,6 @@ final class EditorViewModel: ObservableObject {
             let dy = clamped.y - startDrag.y
             updated.translate(dx: dx, dy: dy)
             annotations[idx] = updated
-            if loupeEnabled {
-                loupeNormalizedPoint = clamped
-            }
 
         case .startPoint:
             var target = clamped
@@ -492,9 +488,6 @@ final class EditorViewModel: ObservableObject {
             }
             updated.start = CodablePoint(target)
             annotations[idx] = updated
-            if loupeEnabled {
-                loupeNormalizedPoint = target
-            }
 
         case .endPoint:
             var target = clamped
@@ -504,9 +497,6 @@ final class EditorViewModel: ObservableObject {
             }
             updated.end = CodablePoint(target)
             annotations[idx] = updated
-            if loupeEnabled {
-                loupeNormalizedPoint = target
-            }
 
         case .topLeft, .topRight, .bottomLeft, .bottomRight:
             if origin.tool == .arrow || origin.tool == .line || origin.tool == .pen || origin.tool == .highlighter || origin.tool == .stepBadge || origin.tool == .text || origin.tool == .magnifier {
@@ -546,9 +536,6 @@ final class EditorViewModel: ObservableObject {
                 updated.start = CodablePoint(CGPoint(x: minX, y: minY))
                 updated.end = CodablePoint(CGPoint(x: max(minX + 0.03, maxX), y: max(minY + 0.03, maxY)))
                 annotations[idx] = updated
-            }
-            if loupeEnabled {
-                loupeNormalizedPoint = clamped
             }
         }
     }

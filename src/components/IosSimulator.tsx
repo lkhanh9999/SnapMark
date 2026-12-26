@@ -499,9 +499,7 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
           activeHandleRef.current = hitHandle;
           transformOriginRef.current = { item: sel, startDist };
           draggingSelectionRef.current = true;
-          if (loupeEnabled && (hitHandle === 'startPoint' || hitHandle === 'endPoint' || hitHandle === 'move')) {
-            setLoupePoint(pt);
-          }
+          setLoupePoint(null);
           pushUndo(annotations);
           return;
         }
@@ -515,7 +513,7 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
         activeHandleRef.current = 'move';
         transformOriginRef.current = { item: hit, startDist: 10 };
         draggingSelectionRef.current = true;
-        if (loupeEnabled) setLoupePoint(pt);
+        setLoupePoint(null);
         pushUndo(annotations);
       } else {
         setSelectedId(null);
@@ -592,6 +590,7 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
       const dy = pt.y - dragStartRef.current.y;
 
       let nextItem: WebAnnotation = origin;
+      setLoupePoint(null);
       if (handle === 'move') {
         nextItem = {
           ...origin,
@@ -599,21 +598,18 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
           end: { x: origin.end.x + dx, y: origin.end.y + dy },
           points: origin.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
         };
-        if (loupeEnabled) setLoupePoint(pt);
       } else if (handle === 'startPoint') {
         const target =
           (origin.tool === 'arrow' || origin.tool === 'line') && smartSnap
             ? snapNormPoint(origin.end, pt, CANVAS_W / CANVAS_H)
             : pt;
         nextItem = { ...origin, start: target };
-        if (loupeEnabled) setLoupePoint(target);
       } else if (handle === 'endPoint') {
         const target =
           (origin.tool === 'arrow' || origin.tool === 'line') && smartSnap
             ? snapNormPoint(origin.start, pt, CANVAS_W / CANVAS_H)
             : pt;
         nextItem = { ...origin, end: target };
-        if (loupeEnabled) setLoupePoint(target);
       } else {
         if (
           origin.tool === 'arrow' ||
@@ -660,7 +656,6 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
             end: { x: Math.max(minX + 0.03, maxX), y: Math.max(minY + 0.03, maxY) },
           };
         }
-        if (loupeEnabled) setLoupePoint(pt);
       }
 
       setAnnotations((prev) => prev.map((item) => (item.id === selectedId ? nextItem : item)));
@@ -1361,11 +1356,32 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                     <button
                       type="button"
                       onClick={() => {
+                        setLoupeEnabled((prev) => {
+                          const next = !prev;
+                          if (!next) setLoupePoint(null);
+                          showToast(next ? 'Loupe ON' : 'Loupe OFF');
+                          return next;
+                        });
+                      }}
+                      aria-label={loupeEnabled ? 'Turn off magnifying loupe' : 'Turn on magnifying loupe'}
+                      title={loupeEnabled ? 'Loupe ON' : 'Loupe OFF'}
+                      className={`relative flex h-7 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                        loupeEnabled ? 'bg-rose-600 text-white' : 'bg-white/10 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <ZoomIn className="h-3.5 w-3.5" />
+                      {!loupeEnabled && (
+                        <span className="pointer-events-none absolute h-[1.5px] w-4 -rotate-45 rounded bg-slate-200" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
                         setRuler((prev) => ({ ...prev, visible: !prev.visible }));
                         showToast(!ruler.visible ? 'Ruler enabled' : 'Ruler hidden');
                       }}
                       aria-label="Toggle Ruler"
-                      className={`flex h-7 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
                         ruler.visible ? 'bg-rose-600 text-white' : 'bg-white/10 text-slate-300 hover:text-white'
                       }`}
                     >

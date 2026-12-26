@@ -119,29 +119,40 @@ struct EditorContainerView: View {
             HStack(spacing: 6) {
                 Button {
                     viewModel.loupeEnabled.toggle()
-                    viewModel.showToast(viewModel.loupeEnabled ? "Touch Loupe ON" : "Touch Loupe OFF")
+                    if !viewModel.loupeEnabled {
+                        viewModel.loupeNormalizedPoint = nil
+                    }
+                    viewModel.showToast(viewModel.loupeEnabled ? "Loupe ON" : "Loupe OFF")
                 } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(viewModel.loupeEnabled ? .white : .white.opacity(0.72))
-                        .frame(width: headerControlHeight, height: headerControlHeight)
-                        .background {
-                            if viewModel.loupeEnabled {
-                                Color.snapAccent
-                            } else {
-                                Rectangle().fill(.ultraThinMaterial)
-                            }
+                    ZStack {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(viewModel.loupeEnabled ? .white : .white.opacity(0.45))
+                        if !viewModel.loupeEnabled {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.75))
+                                .frame(width: 19, height: 1.6)
+                                .rotationEffect(.degrees(-45))
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous)
-                                .stroke(
-                                    viewModel.loupeEnabled ? Color.white.opacity(0.18) : Color.white.opacity(0.12),
-                                    lineWidth: 1
-                                )
-                        )
+                    }
+                    .frame(width: headerControlHeight, height: headerControlHeight)
+                    .background {
+                        if viewModel.loupeEnabled {
+                            Color.snapAccent
+                        } else {
+                            Rectangle().fill(.ultraThinMaterial)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous)
+                            .stroke(
+                                viewModel.loupeEnabled ? Color.white.opacity(0.18) : Color.white.opacity(0.12),
+                                lineWidth: 1
+                            )
+                    )
                 }
-                .accessibilityLabel("Toggle touch magnifying loupe")
+                .accessibilityLabel(viewModel.loupeEnabled ? "Turn off magnifying loupe" : "Turn on magnifying loupe")
 
                 Button {
                     viewModel.runPrivacyScan()

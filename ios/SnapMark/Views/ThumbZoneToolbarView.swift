@@ -19,8 +19,8 @@ struct ThumbZoneToolbarView: View {
 
             // 2. Scientific 4-Category Dock optimized for iPhone 11 Pro Max+ Thumb Reach
             VStack(spacing: 6) {
-                // Top Row: 4 Clean Tool Category Tabs + Quick Ruler Toggle
-                HStack(spacing: 6) {
+                // Top Row: 4 Clean Tool Category Tabs + Quick Loupe & Ruler Toggles
+                HStack(spacing: 5) {
                     ForEach(ToolGroup.allCases) { group in
                         let active = viewModel.activeGroup == group
                         Button {
@@ -28,18 +28,46 @@ struct ThumbZoneToolbarView: View {
                                 viewModel.selectGroup(group)
                             }
                         } label: {
-                            HStack(spacing: 4) {
+                            HStack(spacing: 3) {
                                 Image(systemName: group.systemImage)
                                     .font(.system(size: 11, weight: .semibold))
                                 Text(group.title)
                                     .font(.system(size: 11, weight: .semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
                             }
                             .foregroundColor(active ? .white : .white.opacity(0.62))
                             .frame(maxWidth: .infinity, minHeight: 32)
                             .background(active ? Color.white.opacity(0.16) : Color.clear)
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                         }
                     }
+
+                    Button {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            viewModel.loupeEnabled.toggle()
+                            if !viewModel.loupeEnabled {
+                                viewModel.loupeNormalizedPoint = nil
+                            }
+                            viewModel.showToast(viewModel.loupeEnabled ? "Loupe ON" : "Loupe OFF")
+                        }
+                    } label: {
+                        ZStack {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(viewModel.loupeEnabled ? .white : .white.opacity(0.45))
+                            if !viewModel.loupeEnabled {
+                                Rectangle()
+                                    .fill(Color.white.opacity(0.7))
+                                    .frame(width: 17, height: 1.5)
+                                    .rotationEffect(.degrees(-45))
+                            }
+                        }
+                        .frame(width: 34, height: 32)
+                        .background(viewModel.loupeEnabled ? Color.snapAccent : Color.white.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    }
+                    .accessibilityLabel(viewModel.loupeEnabled ? "Turn off magnifying loupe" : "Turn on magnifying loupe")
 
                     Button {
                         withAnimation(.easeOut(duration: 0.16)) {
@@ -49,9 +77,9 @@ struct ThumbZoneToolbarView: View {
                         Image(systemName: "ruler")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(viewModel.ruler.isVisible ? .white : .white.opacity(0.72))
-                            .frame(width: 38, height: 32)
+                            .frame(width: 34, height: 32)
                             .background(viewModel.ruler.isVisible ? Color.snapAccent : Color.white.opacity(0.08))
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }
                     .accessibilityLabel("Toggle straightedge ruler")
                 }

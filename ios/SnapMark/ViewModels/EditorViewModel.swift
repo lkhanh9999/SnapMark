@@ -18,6 +18,7 @@ final class EditorViewModel: ObservableObject {
     @Published var smartAngleSnap: Bool = true
     @Published var loupeEnabled: Bool = true
     @Published var loupeZoom: CGFloat = 2.5
+    @Published var showSelectionBox: Bool = true
     @Published var ruler: RulerState = RulerState()
     @Published var nextStepNumber: Int = 1
     @Published var magnifierZoom: CGFloat = 2.2
@@ -88,10 +89,18 @@ final class EditorViewModel: ObservableObject {
     func selectTool(_ tool: AnnotationTool) {
         activeTool = tool
         activeGroup = tool.group
-        if tool != .select {
+        if tool == .select {
+            showSelectionBox = true
+        } else {
             selectedAnnotationID = nil
         }
         UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    func toggleSelectionBox() {
+        showSelectionBox.toggle()
+        impactLight()
+        showToast(showSelectionBox ? "Selection Box ON" : "Selection Box OFF")
     }
 
     func selectGroup(_ group: ToolGroup) {

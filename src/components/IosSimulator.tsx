@@ -253,6 +253,7 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
   const [smartSnap, setSmartSnap] = useState<boolean>(true);
   const [loupeEnabled, setLoupeEnabled] = useState<boolean>(true);
   const [loupeZoom, setLoupeZoom] = useState<number>(2.5);
+  const [showSelectionBox, setShowSelectionBox] = useState<boolean>(true);
   const [ruler, setRuler] = useState<RulerConfig>({
     visible: false,
     center: { x: 0.5, y: 0.5 },
@@ -428,7 +429,7 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
     const { width, height } = canvas;
 
     const items = draft ? [...annotations, draft] : annotations;
-    renderSceneComposition(ctx, width, height, bgImageRef.current, items, selectedId, true);
+    renderSceneComposition(ctx, width, height, bgImageRef.current, items, showSelectionBox ? selectedId : null, true);
 
     if (loupePoint && loupeCanvasRef.current) {
       const lCtx = loupeCanvasRef.current.getContext('2d');
@@ -464,7 +465,7 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
         lCtx.stroke();
       }
     }
-  }, [annotations, draft, selectedId, bgLoadedVersion, loupePoint, loupeZoom, activeColor, strokeWidth, strokeOpacity]);
+  }, [annotations, draft, selectedId, showSelectionBox, bgLoadedVersion, loupePoint, loupeZoom, activeColor, strokeWidth, strokeOpacity]);
 
   const toNormalized = (e: React.PointerEvent<HTMLCanvasElement>): NormPoint => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -487,7 +488,7 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
     transformOriginRef.current = null;
 
     // Prioritize interactive handles / interior drag on the currently selected dashed box
-    if (selectedId) {
+    if (showSelectionBox && selectedId) {
       const sel = annotations.find((item) => item.id === selectedId);
       if (sel) {
         const hitHandle = hitTestSelectionHandle(sel, pt, CANVAS_W, CANVAS_H);
@@ -1211,6 +1212,26 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                       >
                         <ZoomIn className="h-3.5 w-3.5" />
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSelectionBox((prev) => {
+                            const next = !prev;
+                            showToast(next ? 'Selection Box ON' : 'Selection Box OFF');
+                            return next;
+                          });
+                        }}
+                        className={`relative rounded-lg p-1.5 transition-colors ${
+                          showSelectionBox ? 'bg-rose-600 text-white' : 'bg-white/10 text-slate-400 hover:bg-white/20'
+                        }`}
+                        aria-label={showSelectionBox ? 'Hide dashed selection box' : 'Show dashed selection box'}
+                        title={showSelectionBox ? 'Selection Box ON' : 'Selection Box OFF'}
+                      >
+                        <Square className="h-3.5 w-3.5 stroke-[2.2]" strokeDasharray="3 2" />
+                        {!showSelectionBox && (
+                          <span className="pointer-events-none absolute left-1/2 top-1/2 h-[1.5px] w-4 -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded bg-slate-200" />
+                        )}
+                      </button>
                       <div className="mx-0.5 h-4 w-px bg-white/15" />
                       <button
                         type="button"
@@ -1305,6 +1326,32 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                           onChange={(e) => setStrokeOpacity(Number(e.target.value))}
                           className="h-1 flex-1 accent-rose-600"
                         />
+                      </div>
+
+                      {/* Dashed Selection Box Switch */}
+                      <div className="flex items-center justify-between pt-0.5">
+                        <span className="text-[11px] font-semibold text-slate-200">Selection Box</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={showSelectionBox}
+                          onClick={() => {
+                            setShowSelectionBox((prev) => {
+                              const next = !prev;
+                              showToast(next ? 'Selection Box ON' : 'Selection Box OFF');
+                              return next;
+                            });
+                          }}
+                          className={`relative h-5 w-9 rounded-full transition-colors ${
+                            showSelectionBox ? 'bg-rose-600' : 'bg-white/20'
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                              showSelectionBox ? 'left-4.5' : 'left-0.5'
+                            }`}
+                          />
+                        </button>
                       </div>
 
                       {/* Colors */}

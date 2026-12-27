@@ -228,6 +228,28 @@ struct ThumbZoneToolbarView: View {
                 }
             }
 
+            Button {
+                withAnimation(.easeOut(duration: 0.16)) {
+                    viewModel.toggleSelectionBox()
+                }
+            } label: {
+                ZStack {
+                    Image(systemName: "square.dashed")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(viewModel.showSelectionBox ? .white : .white.opacity(0.45))
+                    if !viewModel.showSelectionBox {
+                        Rectangle()
+                            .fill(Color.white.opacity(0.75))
+                            .frame(width: 17, height: 1.5)
+                            .rotationEffect(.degrees(-45))
+                    }
+                }
+                .frame(width: 32, height: 32)
+                .background(viewModel.showSelectionBox ? Color.snapAccent : Color.white.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .accessibilityLabel(viewModel.showSelectionBox ? "Hide dashed selection box" : "Show dashed selection box")
+
             Rectangle()
                 .fill(Color.white.opacity(0.14))
                 .frame(width: 1, height: 18)
@@ -354,6 +376,21 @@ struct ThumbZoneToolbarView: View {
                 .toggleStyle(.button)
                 .tint(viewModel.loupeEnabled ? .snapAccent : .gray)
             }
+
+            // 3b. Dashed Selection Box Switch
+            HStack(spacing: 8) {
+                Image(systemName: "square.dashed")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(viewModel.showSelectionBox ? .snapAccent : .white.opacity(0.55))
+                Text("Selection Box")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.88))
+                Spacer()
+                Toggle("", isOn: $viewModel.showSelectionBox)
+                    .labelsHidden()
+                    .tint(.snapAccent)
+            }
+            .padding(.horizontal, 4)
 
             // 4. Color Swatches
             HStack(spacing: 10) {

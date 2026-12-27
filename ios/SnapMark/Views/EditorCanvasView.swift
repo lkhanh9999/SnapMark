@@ -49,7 +49,7 @@ struct EditorCanvasView: View {
                     }
 
                     // 5. Interactive Selection Transform Box (Move, Scale Corners, Arrow Head/Tail Direction)
-                    if let selected = viewModel.selectedAnnotation {
+                    if viewModel.showSelectionBox, let selected = viewModel.selectedAnnotation {
                         selectionTransformOverlay(for: selected, in: fittedSize)
                     }
 

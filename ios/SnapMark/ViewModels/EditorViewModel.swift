@@ -16,9 +16,10 @@ final class EditorViewModel: ObservableObject {
     @Published var activeNibStyle: PenNibStyle = .round
     @Published var fontSize: CGFloat = 26.0
     @Published var smartAngleSnap: Bool = true
-    @Published var loupeEnabled: Bool = true
+    @Published var loupeEnabled: Bool = false
     @Published var loupeZoom: CGFloat = 2.5
-    @Published var showSelectionBox: Bool = true
+    @Published var showSelectionBox: Bool = false
+    @Published var arrowHeadScale: CGFloat = 1.0
     @Published var ruler: RulerState = RulerState()
     @Published var nextStepNumber: Int = 1
     @Published var magnifierZoom: CGFloat = 2.2
@@ -204,6 +205,7 @@ final class EditorViewModel: ObservableObject {
             nibStyle: activeNibStyle,
             fontSize: fontSize,
             magnification: magnifierZoom,
+            arrowHeadScale: arrowHeadScale,
             opacity: strokeOpacity
         )
         if activeTool == .magnifier {
@@ -413,6 +415,15 @@ final class EditorViewModel: ObservableObject {
         if let id = selectedAnnotationID,
            let idx = annotations.firstIndex(where: { $0.id == id }) {
             annotations[idx].strokeWidth = width
+        }
+    }
+
+    func applyArrowHeadScale(_ scale: CGFloat) {
+        let clamped = max(0.5, min(2.0, scale))
+        arrowHeadScale = clamped
+        if let id = selectedAnnotationID,
+           let idx = annotations.firstIndex(where: { $0.id == id }) {
+            annotations[idx].arrowHeadScale = clamped
         }
     }
 

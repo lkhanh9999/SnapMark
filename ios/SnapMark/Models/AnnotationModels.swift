@@ -296,6 +296,7 @@ struct AnnotationItem: Identifiable, Codable, Equatable {
     var text: String = ""
     var stepNumber: Int = 1
     var magnification: CGFloat = 2.2
+    var arrowHeadScale: CGFloat = 1.0
     var opacity: Double = 1.0
 
     init(
@@ -311,6 +312,7 @@ struct AnnotationItem: Identifiable, Codable, Equatable {
         text: String = "",
         stepNumber: Int = 1,
         magnification: CGFloat = 2.2,
+        arrowHeadScale: CGFloat = 1.0,
         opacity: Double = 1.0
     ) {
         self.id = id
@@ -325,6 +327,7 @@ struct AnnotationItem: Identifiable, Codable, Equatable {
         self.text = text
         self.stepNumber = stepNumber
         self.magnification = magnification
+        self.arrowHeadScale = arrowHeadScale
         self.opacity = opacity
     }
 
@@ -342,6 +345,7 @@ struct AnnotationItem: Identifiable, Codable, Equatable {
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         stepNumber = try c.decodeIfPresent(Int.self, forKey: .stepNumber) ?? 1
         magnification = try c.decodeIfPresent(CGFloat.self, forKey: .magnification) ?? 2.2
+        arrowHeadScale = try c.decodeIfPresent(CGFloat.self, forKey: .arrowHeadScale) ?? 1.0
         opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? 1.0
     }
 

@@ -184,96 +184,135 @@ struct ThumbZoneToolbarView: View {
     }
 
     private func selectedActionBar(for item: AnnotationItem) -> some View {
-        HStack(spacing: 6) {
-            Text(item.tool.displayName)
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.white.opacity(0.88))
-                .lineLimit(1)
-
-            Spacer(minLength: 4)
-
-            if item.tool == .text {
-                Button {
-                    viewModel.editingTextItemID = item.id
-                    viewModel.textInputBuffer = item.text
-                    viewModel.showTextEditor = true
-                } label: {
-                    Label("Edit", systemImage: "pencil")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .frame(height: 32)
-                        .background(Color.white.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-            }
-
+        VStack(spacing: 8) {
+            // Arrow / Line Thickness (bề ngang) & Arrowhead Width sliders
             if item.tool == .arrow || item.tool == .line {
-                actionIconButton(systemImage: "arrow.left.arrow.right", label: "Reverse direction") {
-                    viewModel.flipSelectedDirection()
-                }
-                actionIconButton(systemImage: "rotate.left", label: "Rotate counter-clockwise") {
-                    viewModel.rotateSelected(by: -15)
-                }
-                actionIconButton(systemImage: "rotate.right", label: "Rotate clockwise") {
-                    viewModel.rotateSelected(by: 15)
-                }
-            }
+                HStack(spacing: 10) {
+                    Text("Width \(Int(item.strokeWidth.rounded()))")
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.82))
+                        .frame(width: 58, alignment: .leading)
 
-            if item.tool != .crop {
-                actionIconButton(systemImage: "minus.magnifyingglass", label: "Make smaller") {
-                    viewModel.scaleSelected(by: 0.85)
-                }
-                actionIconButton(systemImage: "plus.magnifyingglass", label: "Make larger") {
-                    viewModel.scaleSelected(by: 1.18)
-                }
-            }
+                    Slider(
+                        value: Binding(
+                            get: { item.strokeWidth },
+                            set: { viewModel.applyStrokeSize($0) }
+                        ),
+                        in: 2.0...28.0,
+                        step: 0.5
+                    )
+                    .tint(.snapAccent)
 
-            Button {
-                withAnimation(.easeOut(duration: 0.16)) {
-                    viewModel.toggleSelectionBox()
-                }
-            } label: {
-                ZStack {
-                    Image(systemName: "square.dashed")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(viewModel.showSelectionBox ? .white : .white.opacity(0.45))
-                    if !viewModel.showSelectionBox {
-                        Rectangle()
-                            .fill(Color.white.opacity(0.75))
-                            .frame(width: 17, height: 1.5)
-                            .rotationEffect(.degrees(-45))
+                    if item.tool == .arrow {
+                        Text("Head \(String(format: "%.1f×", item.arrowHeadScale))")
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.82))
+                            .frame(width: 60, alignment: .leading)
+
+                        Slider(
+                            value: Binding(
+                                get: { item.arrowHeadScale },
+                                set: { viewModel.applyArrowHeadScale($0) }
+                            ),
+                            in: 0.5...2.0,
+                            step: 0.1
+                        )
+                        .tint(.snapAccent)
                     }
                 }
-                .frame(width: 32, height: 32)
-                .background(viewModel.showSelectionBox ? Color.snapAccent : Color.white.opacity(0.10))
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-            .accessibilityLabel(viewModel.showSelectionBox ? "Hide dashed selection box" : "Show dashed selection box")
-
-            Rectangle()
-                .fill(Color.white.opacity(0.14))
-                .frame(width: 1, height: 18)
-                .padding(.horizontal, 2)
-
-            actionIconButton(systemImage: "plus.square.on.square", label: "Duplicate") {
-                viewModel.duplicateSelected()
             }
 
-            Button(role: .destructive) {
-                viewModel.deleteSelected()
-            } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.red)
+            HStack(spacing: 5) {
+                Text(item.tool.displayName)
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.white.opacity(0.88))
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                if item.tool == .text {
+                    Button {
+                        viewModel.editingTextItemID = item.id
+                        viewModel.textInputBuffer = item.text
+                        viewModel.showTextEditor = true
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .frame(height: 32)
+                            .background(Color.white.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                }
+
+                if item.tool == .arrow || item.tool == .line {
+                    actionIconButton(systemImage: "arrow.left.arrow.right", label: "Reverse direction") {
+                        viewModel.flipSelectedDirection()
+                    }
+                    actionIconButton(systemImage: "rotate.left", label: "Rotate counter-clockwise") {
+                        viewModel.rotateSelected(by: -15)
+                    }
+                    actionIconButton(systemImage: "rotate.right", label: "Rotate clockwise") {
+                        viewModel.rotateSelected(by: 15)
+                    }
+                }
+
+                if item.tool != .crop {
+                    actionIconButton(systemImage: "minus.magnifyingglass", label: "Make smaller") {
+                        viewModel.scaleSelected(by: 0.85)
+                    }
+                    actionIconButton(systemImage: "plus.magnifyingglass", label: "Make larger") {
+                        viewModel.scaleSelected(by: 1.18)
+                    }
+                }
+
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        viewModel.toggleSelectionBox()
+                    }
+                } label: {
+                    ZStack {
+                        Image(systemName: "square.dashed")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(viewModel.showSelectionBox ? .white : .white.opacity(0.45))
+                        if !viewModel.showSelectionBox {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.75))
+                                .frame(width: 17, height: 1.5)
+                                .rotationEffect(.degrees(-45))
+                        }
+                    }
                     .frame(width: 32, height: 32)
-                    .background(Color.red.opacity(0.12))
+                    .background(viewModel.showSelectionBox ? Color.snapAccent : Color.white.opacity(0.10))
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .accessibilityLabel(viewModel.showSelectionBox ? "Hide dashed selection box" : "Show dashed selection box")
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.14))
+                    .frame(width: 1, height: 18)
+                    .padding(.horizontal, 1)
+
+                actionIconButton(systemImage: "plus.square.on.square", label: "Duplicate") {
+                    viewModel.duplicateSelected()
+                }
+
+                Button(role: .destructive) {
+                    viewModel.deleteSelected()
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.red)
+                        .frame(width: 32, height: 32)
+                        .background(Color.red.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .accessibilityLabel("Delete")
             }
-            .accessibilityLabel("Delete")
         }
         .foregroundColor(.white)
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.vertical, 8)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(

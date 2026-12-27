@@ -251,9 +251,10 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
   const [nibStyle, setNibStyle] = useState<PenNibStyle>('round');
   const [strokeOpacity, setStrokeOpacity] = useState<number>(1.0);
   const [smartSnap, setSmartSnap] = useState<boolean>(true);
-  const [loupeEnabled, setLoupeEnabled] = useState<boolean>(true);
+  const [loupeEnabled, setLoupeEnabled] = useState<boolean>(false);
   const [loupeZoom, setLoupeZoom] = useState<number>(2.5);
-  const [showSelectionBox, setShowSelectionBox] = useState<boolean>(true);
+  const [showSelectionBox, setShowSelectionBox] = useState<boolean>(false);
+  const [arrowHeadScale, setArrowHeadScale] = useState<number>(1.0);
   const [ruler, setRuler] = useState<RulerConfig>({
     visible: false,
     center: { x: 0.5, y: 0.5 },
@@ -571,6 +572,7 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
       text: '',
       stepNumber: nextStep,
       magnification: 2.2,
+      arrowHeadScale,
     };
     setDraft(newDraft);
   };
@@ -876,16 +878,16 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
             {/* Inner Screen */}
             <div className="relative flex h-[736px] flex-col overflow-hidden rounded-[38px] bg-slate-950 text-white">
               {/* Top App Bar inside iPhone */}
-              <div className="z-20 flex items-center justify-between gap-2 px-3 pt-9 pb-2">
-                <div className="flex h-9 items-center overflow-hidden rounded-xl border border-white/12 bg-slate-900/85 backdrop-blur">
+              <div className="z-20 flex items-center justify-between gap-1.5 px-3 pt-9 pb-2">
+                <div className="flex h-8 items-center overflow-hidden rounded-[10px] border border-white/12 bg-slate-900/85 backdrop-blur">
                   <button
                     type="button"
                     onClick={handleUndo}
                     disabled={undoStack.length === 0}
                     aria-label="Undo"
-                    className="flex h-9 w-9 items-center justify-center text-white transition-opacity hover:bg-white/10 disabled:opacity-30"
+                    className="flex h-8 w-8 items-center justify-center text-white transition-opacity hover:bg-white/10 disabled:opacity-30"
                   >
-                    <Undo2 className="h-4 w-4" />
+                    <Undo2 className="h-3.5 w-3.5" />
                   </button>
                   <div className="h-4 w-px bg-white/15" />
                   <button
@@ -893,13 +895,35 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                     onClick={handleRedo}
                     disabled={redoStack.length === 0}
                     aria-label="Redo"
-                    className="flex h-9 w-9 items-center justify-center text-white transition-opacity hover:bg-white/10 disabled:opacity-30"
+                    className="flex h-8 w-8 items-center justify-center text-white transition-opacity hover:bg-white/10 disabled:opacity-30"
                   >
-                    <Redo2 className="h-4 w-4" />
+                    <Redo2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSelectionBox((prev) => {
+                        const next = !prev;
+                        showToast(next ? 'Selection Box ON' : 'Selection Box OFF');
+                        return next;
+                      });
+                    }}
+                    aria-label={showSelectionBox ? 'Hide dashed selection box' : 'Show dashed selection box'}
+                    title={showSelectionBox ? 'Selection Box ON' : 'Selection Box OFF'}
+                    className={`relative flex h-8 w-8 items-center justify-center rounded-[10px] border backdrop-blur transition-colors ${
+                      showSelectionBox
+                        ? 'border-white/20 bg-rose-600 text-white'
+                        : 'border-white/12 bg-slate-900/85 text-slate-300'
+                    }`}
+                  >
+                    <Square className="h-3.5 w-3.5 stroke-[2.2]" strokeDasharray="3 2" />
+                    {!showSelectionBox && (
+                      <span className="pointer-events-none absolute left-1/2 top-1/2 h-[1.5px] w-4 -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded bg-slate-200" />
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -907,18 +931,22 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                       showToast(!loupeEnabled ? 'Touch Loupe ON' : 'Touch Loupe OFF');
                     }}
                     aria-label="Toggle Touch Loupe"
-                    className={`flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur transition-colors ${
+                    title={loupeEnabled ? 'Loupe ON' : 'Loupe OFF'}
+                    className={`relative flex h-8 w-8 items-center justify-center rounded-[10px] border backdrop-blur transition-colors ${
                       loupeEnabled
                         ? 'border-white/20 bg-rose-600 text-white'
                         : 'border-white/12 bg-slate-900/85 text-slate-300'
                     }`}
                   >
-                    <ZoomIn className="h-4 w-4" />
+                    <ZoomIn className="h-3.5 w-3.5" />
+                    {!loupeEnabled && (
+                      <span className="pointer-events-none absolute left-1/2 top-1/2 h-[1.5px] w-4 -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded bg-slate-200" />
+                    )}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowPrivacyModal(true)}
-                    className="inline-flex h-9 w-[78px] items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-slate-900/85 text-xs font-semibold text-white backdrop-blur transition-colors hover:bg-slate-800 whitespace-nowrap"
+                    className="inline-flex h-8 w-[72px] items-center justify-center gap-1 rounded-[10px] border border-white/12 bg-slate-900/85 text-[11px] font-semibold text-white backdrop-blur transition-colors hover:bg-slate-800 whitespace-nowrap"
                   >
                     <EyeOff className="h-3.5 w-3.5 shrink-0 text-white/90" />
                     <span>Redact</span>
@@ -926,7 +954,7 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                   <button
                     type="button"
                     onClick={handleExportPng}
-                    className="inline-flex h-9 w-[78px] items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-rose-600 text-xs font-semibold text-white transition-colors hover:bg-rose-500 whitespace-nowrap"
+                    className="inline-flex h-8 w-[72px] items-center justify-center gap-1 rounded-[10px] border border-white/20 bg-rose-600 text-[11px] font-semibold text-white transition-colors hover:bg-rose-500 whitespace-nowrap"
                   >
                     <Download className="h-3.5 w-3.5 shrink-0" />
                     <span>Export</span>
@@ -1122,147 +1150,196 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                 )}
 
                 {selectedId ? (
-                  <div className="flex items-center justify-between gap-1.5 rounded-xl border border-white/12 bg-slate-900/95 px-2.5 py-1.5 backdrop-blur">
-                    <span className="truncate text-[11px] font-semibold text-slate-200">
-                      {annotations.find((a) => a.id === selectedId)?.tool === 'arrow'
-                        ? 'Arrow'
-                        : annotations.find((a) => a.id === selectedId)?.tool === 'line'
-                          ? 'Line'
-                          : 'Selected'}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {(annotations.find((a) => a.id === selectedId)?.tool === 'arrow' ||
-                        annotations.find((a) => a.id === selectedId)?.tool === 'line') && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              pushUndo(annotations);
-                              setAnnotations((prev) =>
-                                prev.map((a) =>
-                                  a.id === selectedId ? { ...a, start: a.end, end: a.start } : a
-                                )
-                              );
-                            }}
-                            className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
-                            aria-label="Flip direction"
-                            title="Reverse arrow direction"
-                          >
-                            <ArrowLeftRight className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              pushUndo(annotations);
-                              setAnnotations((prev) =>
-                                prev.map((a) =>
-                                  a.id === selectedId ? rotateWebAnnotation(a, -15, CANVAS_W, CANVAS_H) : a
-                                )
-                              );
-                            }}
-                            className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
-                            aria-label="Rotate left"
-                            title="Rotate -15°"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              pushUndo(annotations);
-                              setAnnotations((prev) =>
-                                prev.map((a) =>
-                                  a.id === selectedId ? rotateWebAnnotation(a, 15, CANVAS_W, CANVAS_H) : a
-                                )
-                              );
-                            }}
-                            className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
-                            aria-label="Rotate right"
-                            title="Rotate +15°"
-                          >
-                            <RotateCw className="h-3.5 w-3.5" />
-                          </button>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          pushUndo(annotations);
-                          setAnnotations((prev) =>
-                            prev.map((a) => (a.id === selectedId ? scaleWebAnnotation(a, 0.85) : a))
-                          );
-                        }}
-                        className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
-                        aria-label="Scale down"
-                        title="Smaller"
-                      >
-                        <ZoomOut className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          pushUndo(annotations);
-                          setAnnotations((prev) =>
-                            prev.map((a) => (a.id === selectedId ? scaleWebAnnotation(a, 1.18) : a))
-                          );
-                        }}
-                        className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
-                        aria-label="Scale up"
-                        title="Larger"
-                      >
-                        <ZoomIn className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowSelectionBox((prev) => {
-                            const next = !prev;
-                            showToast(next ? 'Selection Box ON' : 'Selection Box OFF');
-                            return next;
-                          });
-                        }}
-                        className={`relative rounded-lg p-1.5 transition-colors ${
-                          showSelectionBox ? 'bg-rose-600 text-white' : 'bg-white/10 text-slate-400 hover:bg-white/20'
-                        }`}
-                        aria-label={showSelectionBox ? 'Hide dashed selection box' : 'Show dashed selection box'}
-                        title={showSelectionBox ? 'Selection Box ON' : 'Selection Box OFF'}
-                      >
-                        <Square className="h-3.5 w-3.5 stroke-[2.2]" strokeDasharray="3 2" />
-                        {!showSelectionBox && (
-                          <span className="pointer-events-none absolute left-1/2 top-1/2 h-[1.5px] w-4 -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded bg-slate-200" />
+                  <div className="space-y-2 rounded-xl border border-white/12 bg-slate-900/95 px-2.5 py-2 backdrop-blur">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="truncate text-[11px] font-semibold text-slate-200">
+                        {annotations.find((a) => a.id === selectedId)?.tool === 'arrow'
+                          ? 'Arrow'
+                          : annotations.find((a) => a.id === selectedId)?.tool === 'line'
+                            ? 'Line'
+                            : 'Selected'}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {(annotations.find((a) => a.id === selectedId)?.tool === 'arrow' ||
+                          annotations.find((a) => a.id === selectedId)?.tool === 'line') && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                pushUndo(annotations);
+                                setAnnotations((prev) =>
+                                  prev.map((a) =>
+                                    a.id === selectedId ? { ...a, start: a.end, end: a.start } : a
+                                  )
+                                );
+                              }}
+                              className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
+                              aria-label="Flip direction"
+                              title="Reverse arrow direction"
+                            >
+                              <ArrowLeftRight className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                pushUndo(annotations);
+                                setAnnotations((prev) =>
+                                  prev.map((a) =>
+                                    a.id === selectedId ? rotateWebAnnotation(a, -15, CANVAS_W, CANVAS_H) : a
+                                  )
+                                );
+                              }}
+                              className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
+                              aria-label="Rotate left"
+                              title="Rotate -15°"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                pushUndo(annotations);
+                                setAnnotations((prev) =>
+                                  prev.map((a) =>
+                                    a.id === selectedId ? rotateWebAnnotation(a, 15, CANVAS_W, CANVAS_H) : a
+                                  )
+                                );
+                              }}
+                              className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
+                              aria-label="Rotate right"
+                              title="Rotate +15°"
+                            >
+                              <RotateCw className="h-3.5 w-3.5" />
+                            </button>
+                          </>
                         )}
-                      </button>
-                      <div className="mx-0.5 h-4 w-px bg-white/15" />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const target = annotations.find((a) => a.id === selectedId);
-                          if (!target) return;
-                          pushUndo(annotations);
-                          const copy: WebAnnotation = {
-                            ...target,
-                            id: `ann-${Date.now()}`,
-                            start: { x: target.start.x + 0.04, y: target.start.y + 0.04 },
-                            end: { x: target.end.x + 0.04, y: target.end.y + 0.04 },
-                            points: target.points.map((p) => ({ x: p.x + 0.04, y: p.y + 0.04 })),
-                          };
-                          setAnnotations((prev) => [...prev, copy]);
-                          setSelectedId(copy.id);
-                        }}
-                        className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
-                        aria-label="Duplicate"
-                      >
-                        <Copy className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={deleteSelected}
-                        className="rounded-lg bg-rose-500/15 p-1.5 text-rose-400 hover:bg-rose-500/25"
-                        aria-label="Delete"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            pushUndo(annotations);
+                            setAnnotations((prev) =>
+                              prev.map((a) => (a.id === selectedId ? scaleWebAnnotation(a, 0.85) : a))
+                            );
+                          }}
+                          className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
+                          aria-label="Scale down"
+                          title="Smaller"
+                        >
+                          <ZoomOut className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            pushUndo(annotations);
+                            setAnnotations((prev) =>
+                              prev.map((a) => (a.id === selectedId ? scaleWebAnnotation(a, 1.18) : a))
+                            );
+                          }}
+                          className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
+                          aria-label="Scale up"
+                          title="Larger"
+                        >
+                          <ZoomIn className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowSelectionBox((prev) => {
+                              const next = !prev;
+                              showToast(next ? 'Selection Box ON' : 'Selection Box OFF');
+                              return next;
+                            });
+                          }}
+                          className={`relative rounded-lg p-1.5 transition-colors ${
+                            showSelectionBox ? 'bg-rose-600 text-white' : 'bg-white/10 text-slate-400 hover:bg-white/20'
+                          }`}
+                          aria-label={showSelectionBox ? 'Hide dashed selection box' : 'Show dashed selection box'}
+                          title={showSelectionBox ? 'Selection Box ON' : 'Selection Box OFF'}
+                        >
+                          <Square className="h-3.5 w-3.5 stroke-[2.2]" strokeDasharray="3 2" />
+                          {!showSelectionBox && (
+                            <span className="pointer-events-none absolute left-1/2 top-1/2 h-[1.5px] w-4 -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded bg-slate-200" />
+                          )}
+                        </button>
+                        <div className="mx-0.5 h-4 w-px bg-white/15" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = annotations.find((a) => a.id === selectedId);
+                            if (!target) return;
+                            pushUndo(annotations);
+                            const copy: WebAnnotation = {
+                              ...target,
+                              id: `ann-${Date.now()}`,
+                              start: { x: target.start.x + 0.04, y: target.start.y + 0.04 },
+                              end: { x: target.end.x + 0.04, y: target.end.y + 0.04 },
+                              points: target.points.map((p) => ({ x: p.x + 0.04, y: p.y + 0.04 })),
+                            };
+                            setAnnotations((prev) => [...prev, copy]);
+                            setSelectedId(copy.id);
+                          }}
+                          className="rounded-lg bg-white/10 p-1.5 text-slate-100 hover:bg-white/20"
+                          aria-label="Duplicate"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={deleteSelected}
+                          className="rounded-lg bg-rose-500/15 p-1.5 text-rose-400 hover:bg-rose-500/25"
+                          aria-label="Delete"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
+
+                    {(() => {
+                      const sel = annotations.find((a) => a.id === selectedId);
+                      if (!sel || (sel.tool !== 'arrow' && sel.tool !== 'line')) return null;
+                      return (
+                        <div className="flex items-center gap-3 border-t border-white/10 pt-1.5">
+                          <label className="flex flex-1 items-center gap-1.5">
+                            <span className="text-[10px] font-semibold text-slate-300 whitespace-nowrap">Width</span>
+                            <input
+                              type="range"
+                              min={2}
+                              max={28}
+                              step={0.5}
+                              value={sel.strokeWidth}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setStrokeWidth(val);
+                                setAnnotations((prev) =>
+                                  prev.map((a) => (a.id === selectedId ? { ...a, strokeWidth: val } : a))
+                                );
+                              }}
+                              className="h-1 flex-1 accent-rose-600"
+                            />
+                          </label>
+                          {sel.tool === 'arrow' && (
+                            <label className="flex flex-1 items-center gap-1.5">
+                              <span className="text-[10px] font-semibold text-slate-300 whitespace-nowrap">Head</span>
+                              <input
+                                type="range"
+                                min={0.5}
+                                max={2.0}
+                                step={0.05}
+                                value={sel.arrowHeadScale ?? 1.0}
+                                onChange={(e) => {
+                                  const val = Number(e.target.value);
+                                  setArrowHeadScale(val);
+                                  setAnnotations((prev) =>
+                                    prev.map((a) => (a.id === selectedId ? { ...a, arrowHeadScale: val } : a))
+                                  );
+                                }}
+                                className="h-1 flex-1 accent-rose-600"
+                              />
+                            </label>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 ) : (
                   showStyleDrawer && (
@@ -1327,6 +1404,23 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                           className="h-1 flex-1 accent-rose-600"
                         />
                       </div>
+
+                      {activeTool === 'arrow' && (
+                        <div className="flex items-center gap-2">
+                          <span className="w-16 font-mono text-[10px] text-slate-300 tabular-nums">
+                            Head {Math.round(arrowHeadScale * 100)}%
+                          </span>
+                          <input
+                            type="range"
+                            min={0.5}
+                            max={2.0}
+                            step={0.05}
+                            value={arrowHeadScale}
+                            onChange={(e) => setArrowHeadScale(Number(e.target.value))}
+                            className="h-1 flex-1 accent-rose-600"
+                          />
+                        </div>
+                      )}
 
                       {/* Dashed Selection Box Switch */}
                       <div className="flex items-center justify-between pt-0.5">
@@ -1987,7 +2081,8 @@ function drawTaperedArrow(
   x2: number,
   y2: number,
   color: string,
-  width: number
+  width: number,
+  headScale = 1.0
 ) {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -1995,10 +2090,11 @@ function drawTaperedArrow(
   if (len < 6) return;
 
   const angle = Math.atan2(dy, dx);
-  const headLen = Math.min(len * 0.42, Math.max(16, width * 3.8));
-  const headW = headLen * 0.85;
-  const tailW = Math.max(1.8, width * 0.45);
-  const shaftEndW = width * 1.1;
+  const clampedHead = Math.max(0.5, Math.min(2.0, headScale));
+  const headLen = Math.min(len * 0.48, Math.max(20, width * 4.4 * clampedHead));
+  const headW = headLen * 0.88 * Math.max(0.75, Math.min(1.35, 0.7 + 0.3 * clampedHead));
+  const tailW = Math.max(2.0, width * 0.55);
+  const shaftEndW = width * 1.25;
 
   const ux = Math.cos(angle);
   const uy = Math.sin(angle);
@@ -2127,7 +2223,16 @@ function renderSceneComposition(
     } else if (item.tool === 'arrow') {
       ctx.save();
       ctx.globalAlpha = item.opacity;
-      drawTaperedArrow(ctx, x1, y1, x2, y2, item.color, item.strokeWidth * scaleFactor);
+      drawTaperedArrow(
+        ctx,
+        x1,
+        y1,
+        x2,
+        y2,
+        item.color,
+        item.strokeWidth * scaleFactor,
+        item.arrowHeadScale ?? 1.0
+      );
       ctx.restore();
     } else if (item.tool === 'line') {
       ctx.save();

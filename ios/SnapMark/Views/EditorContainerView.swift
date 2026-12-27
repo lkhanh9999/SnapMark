@@ -53,19 +53,19 @@ struct EditorContainerView: View {
         }
     }
 
-    private let headerControlHeight: CGFloat = 38
-    private let headerCornerRadius: CGFloat = 12
+    private let headerControlHeight: CGFloat = 36
+    private let headerCornerRadius: CGFloat = 11
 
     private var topActionHeader: some View {
         HStack(spacing: 0) {
             // Left cluster: Back + Segmented Undo/Redo
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Button {
                     viewModel.saveProjectLocally()
                     onClose()
                 } label: {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(.white)
                         .frame(width: headerControlHeight, height: headerControlHeight)
                         .background(.ultraThinMaterial)
@@ -82,8 +82,8 @@ struct EditorContainerView: View {
                         viewModel.undo()
                     } label: {
                         Image(systemName: "arrow.uturn.backward")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 36, height: headerControlHeight)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .frame(width: 34, height: headerControlHeight)
                             .opacity(viewModel.canUndo ? 1.0 : 0.32)
                     }
                     .disabled(!viewModel.canUndo)
@@ -97,8 +97,8 @@ struct EditorContainerView: View {
                         viewModel.redo()
                     } label: {
                         Image(systemName: "arrow.uturn.forward")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 36, height: headerControlHeight)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .frame(width: 34, height: headerControlHeight)
                             .opacity(viewModel.canRedo ? 1.0 : 0.32)
                     }
                     .disabled(!viewModel.canRedo)
@@ -113,10 +113,45 @@ struct EditorContainerView: View {
                 )
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
 
-            // Right cluster: Loupe + Equal-Width Redact & Export
-            HStack(spacing: 6) {
+            // Right cluster: Selection Box + Loupe + Equal-Width Redact & Export
+            HStack(spacing: 5) {
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        viewModel.toggleSelectionBox()
+                    }
+                } label: {
+                    ZStack {
+                        Image(systemName: "square.dashed")
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundColor(viewModel.showSelectionBox ? .white : .white.opacity(0.45))
+                        if !viewModel.showSelectionBox {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.75))
+                                .frame(width: 18, height: 1.6)
+                                .rotationEffect(.degrees(-45))
+                        }
+                    }
+                    .frame(width: headerControlHeight, height: headerControlHeight)
+                    .background {
+                        if viewModel.showSelectionBox {
+                            Color.snapAccent
+                        } else {
+                            Rectangle().fill(.ultraThinMaterial)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous)
+                            .stroke(
+                                viewModel.showSelectionBox ? Color.white.opacity(0.18) : Color.white.opacity(0.12),
+                                lineWidth: 1
+                            )
+                    )
+                }
+                .accessibilityLabel(viewModel.showSelectionBox ? "Hide dashed selection box" : "Show dashed selection box")
+
                 Button {
                     viewModel.loupeEnabled.toggle()
                     if !viewModel.loupeEnabled {
@@ -126,12 +161,12 @@ struct EditorContainerView: View {
                 } label: {
                     ZStack {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 14.5, weight: .semibold))
                             .foregroundColor(viewModel.loupeEnabled ? .white : .white.opacity(0.45))
                         if !viewModel.loupeEnabled {
                             Rectangle()
                                 .fill(Color.white.opacity(0.75))
-                                .frame(width: 19, height: 1.6)
+                                .frame(width: 18, height: 1.6)
                                 .rotationEffect(.degrees(-45))
                         }
                     }
@@ -157,24 +192,24 @@ struct EditorContainerView: View {
                 Button {
                     viewModel.runPrivacyScan()
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         if viewModel.isScanningPrivacy {
                             ProgressView()
                                 .tint(.white)
-                                .scaleEffect(0.75)
-                                .frame(width: 14, height: 14)
+                                .scaleEffect(0.72)
+                                .frame(width: 13, height: 13)
                         } else {
                             Image(systemName: "eye.slash")
-                                .font(.system(size: 13, weight: .semibold))
-                                .frame(width: 14, height: 14)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .frame(width: 13, height: 13)
                         }
                         Text("Redact")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     }
                     .foregroundColor(.white)
-                    .frame(width: 84, height: headerControlHeight)
+                    .frame(width: 78, height: headerControlHeight)
                     .background(.ultraThinMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous))
                     .overlay(
@@ -210,17 +245,17 @@ struct EditorContainerView: View {
                         Label("Clear All Markup", systemImage: "trash")
                     }
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 13, weight: .semibold))
-                            .frame(width: 14, height: 14)
-                        Text("Export")
                             .font(.system(size: 12.5, weight: .semibold))
+                            .frame(width: 13, height: 13)
+                        Text("Export")
+                            .font(.system(size: 12, weight: .semibold))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     }
                     .foregroundColor(.white)
-                    .frame(width: 84, height: headerControlHeight)
+                    .frame(width: 78, height: headerControlHeight)
                     .background(Color.snapAccent)
                     .clipShape(RoundedRectangle(cornerRadius: headerCornerRadius, style: .continuous))
                     .overlay(

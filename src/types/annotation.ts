@@ -36,6 +36,7 @@ export interface WebAnnotation {
   text: string;
   stepNumber: number;
   magnification: number;
+  arrowHeadScale?: number;
 }
 
 export interface RulerConfig {

@@ -75,7 +75,8 @@ final class CanvasRenderer {
                         from: p1,
                         to: p2,
                         color: UIColor(hex: item.colorHex).withAlphaComponent(item.opacity),
-                        width: item.strokeWidth * scaleFactor
+                        width: item.strokeWidth * scaleFactor,
+                        headScale: item.arrowHeadScale
                     )
                 case .line:
                     let p1 = denormalize(item.start.cgPoint, in: size)
@@ -265,17 +266,25 @@ final class CanvasRenderer {
         )
     }
 
-    static func drawArrow(in context: CGContext, from start: CGPoint, to end: CGPoint, color: UIColor, width: CGFloat) {
+    static func drawArrow(
+        in context: CGContext,
+        from start: CGPoint,
+        to end: CGPoint,
+        color: UIColor,
+        width: CGFloat,
+        headScale: CGFloat = 1.0
+    ) {
         let dx = end.x - start.x
         let dy = end.y - start.y
         let length = hypot(dx, dy)
         guard length > 4 else { return }
 
+        let clampedHead = max(0.5, min(2.0, headScale))
         let angle = atan2(dy, dx)
-        let headLength = min(length * 0.42, max(24, width * 4.4))
-        let headWidth = headLength * 0.85
-        let tailWidth = max(2.0, width * 0.45)
-        let shaftEndWidth = width * 1.15
+        let headLength = min(length * 0.48, max(20, width * 4.4 * clampedHead))
+        let headWidth = headLength * 0.88 * max(0.75, min(1.35, 0.7 + 0.3 * clampedHead))
+        let tailWidth = max(2.0, width * 0.55)
+        let shaftEndWidth = width * 1.25
 
         let ux = cos(angle)
         let uy = sin(angle)

@@ -19,6 +19,8 @@ final class EditorViewModel: ObservableObject {
     @Published var loupeEnabled: Bool = false
     @Published var loupeZoom: CGFloat = 2.5
     @Published var showSelectionBox: Bool = false
+    @Published var showMenuBars: Bool = true
+    @Published var isPanMode: Bool = false
     @Published var arrowHeadScale: CGFloat = 1.0
     @Published var ruler: RulerState = RulerState()
     @Published var nextStepNumber: Int = 1
@@ -102,6 +104,30 @@ final class EditorViewModel: ObservableObject {
         showSelectionBox.toggle()
         impactLight()
         showToast(showSelectionBox ? "Selection Box ON" : "Selection Box OFF")
+    }
+
+    func toggleMenuBars() {
+        showMenuBars.toggle()
+        impactLight()
+    }
+
+    func togglePanMode() {
+        isPanMode.toggle()
+        loupeNormalizedPoint = nil
+        impactLight()
+        showToast(isPanMode ? "Pan mode · 1 finger to move" : "Draw mode")
+    }
+
+    func cancelActiveDraft() {
+        activeDraft = nil
+        pendingCropDraft = nil
+        loupeNormalizedPoint = nil
+        isDraggingSelectedItem = false
+        activeSelectionHandle = nil
+        transformOriginItem = nil
+        dragStartNormalized = nil
+        dragPreviousNormalized = nil
+        activeRulerEdgeSign = nil
     }
 
     func selectGroup(_ group: ToolGroup) {

@@ -7,9 +7,11 @@ import {
   Crosshair,
   Download,
   Droplet,
+  Eye,
   EyeOff,
   Focus,
   Grid3X3,
+  Hand,
   Highlighter,
   Layers,
   Minus,
@@ -254,6 +256,10 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
   const [loupeEnabled, setLoupeEnabled] = useState<boolean>(false);
   const [loupeZoom, setLoupeZoom] = useState<number>(2.5);
   const [showSelectionBox, setShowSelectionBox] = useState<boolean>(false);
+  const [showMenuBars, setShowMenuBars] = useState<boolean>(true);
+  const [canvasZoom, setCanvasZoom] = useState<number>(1.0);
+  const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isPanMode, setIsPanMode] = useState<boolean>(false);
   const [arrowHeadScale, setArrowHeadScale] = useState<number>(1.0);
   const [ruler, setRuler] = useState<RulerConfig>({
     visible: false,
@@ -289,6 +295,10 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
   const dragStartRef = useRef<NormPoint | null>(null);
   const dragPrevRef = useRef<NormPoint | null>(null);
   const draggingSelectionRef = useRef<boolean>(false);
+  const panStartRef = useRef<{ x: number; y: number; originX: number; originY: number } | null>(null);
+  const isPanningRef = useRef<boolean>(false);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
   const activeHandleRef = useRef<
     'move' | 'startPoint' | 'endPoint' | 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight' | null
   >(null);
@@ -468,6 +478,32 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
     }
   }, [annotations, draft, selectedId, showSelectionBox, bgLoadedVersion, loupePoint, loupeZoom, activeColor, strokeWidth, strokeOpacity]);
 
+  const clampWebPan = (x: number, y: number, zoom: number) => {
+    if (zoom <= 1.02) return { x: 0, y: 0 };
+    const maxX = Math.max(0, (360 * (zoom - 1)) * 0.5) + 40;
+    const maxY = Math.max(0, (700 * (zoom - 1)) * 0.5) + 90;
+    return {
+      x: Math.min(maxX, Math.max(-maxX, x)),
+      y: Math.min(maxY, Math.max(-maxY, y)),
+    };
+  };
+
+  const applyCanvasZoom = (nextRaw: number) => {
+    const next = Math.min(5, Math.max(1, nextRaw));
+    const wasZoomed = canvasZoom > 1.05;
+    setCanvasZoom(next);
+    if (next <= 1.05) {
+      setPanOffset({ x: 0, y: 0 });
+      setIsPanMode(false);
+    } else {
+      setPanOffset((prev) => clampWebPan(prev.x, prev.y, next));
+      if (!wasZoomed && !isPanMode) {
+        setIsPanMode(true);
+        showToast('Pan mode · 1 finger to move');
+      }
+    }
+  };
+
   const toNormalized = (e: React.PointerEvent<HTMLCanvasElement>): NormPoint => {
     const rect = e.currentTarget.getBoundingClientRect();
     return {
@@ -481,6 +517,33 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Two-finger pinch zoom detection
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      pinchStartRef.current = { dist: Math.max(10, dist), zoom: canvasZoom };
+      setDraft(null);
+      setLoupePoint(null);
+      isPanningRef.current = false;
+      draggingSelectionRef.current = false;
+      return;
+    }
+
+    // One-finger pan when zoomed in and pan mode is active
+    if (canvasZoom > 1.02 && isPanMode) {
+      isPanningRef.current = true;
+      panStartRef.current = {
+        x: e.clientX,
+        y: e.clientY,
+        originX: panOffset.x,
+        originY: panOffset.y,
+      };
+      setLoupePoint(null);
+      return;
+    }
+
     let pt = toNormalized(e);
     dragStartRef.current = pt;
     dragPrevRef.current = pt;
@@ -578,6 +641,27 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    // Active 2-finger pinch zoom
+    if (activePointersRef.current.size >= 2 && pinchStartRef.current) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const next = pinchStartRef.current.zoom * (dist / pinchStartRef.current.dist);
+      applyCanvasZoom(next);
+      return;
+    }
+
+    // Active 1-finger pan while zoomed in
+    if (isPanningRef.current && panStartRef.current) {
+      const nextX = panStartRef.current.originX + (e.clientX - panStartRef.current.x);
+      const nextY = panStartRef.current.originY + (e.clientY - panStartRef.current.y);
+      setPanOffset(clampWebPan(nextX, nextY, canvasZoom));
+      return;
+    }
+
     let pt = toNormalized(e);
 
     if (
@@ -707,7 +791,17 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
     });
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchStartRef.current = null;
+    }
+    if (isPanningRef.current) {
+      isPanningRef.current = false;
+      panStartRef.current = null;
+      return;
+    }
+
     setLoupePoint(null);
     draggingSelectionRef.current = false;
     activeHandleRef.current = null;
@@ -878,7 +972,13 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
             {/* Inner Screen */}
             <div className="relative flex h-[736px] flex-col overflow-hidden rounded-[38px] bg-slate-950 text-white">
               {/* Top App Bar inside iPhone */}
-              <div className="z-20 flex items-center justify-between gap-1.5 px-3 pt-9 pb-2">
+              <div
+                className={`absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-1.5 bg-gradient-to-b from-slate-950 via-slate-950/90 to-transparent px-3 pt-9 pb-3 transition-all duration-200 ${
+                  showMenuBars
+                    ? 'translate-y-0 opacity-100'
+                    : 'pointer-events-none -translate-y-full opacity-0'
+                }`}
+              >
                 <div className="flex h-8 items-center overflow-hidden rounded-[10px] border border-white/12 bg-slate-900/85 backdrop-blur">
                   <button
                     type="button"
@@ -963,16 +1063,36 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
               </div>
 
               {/* Drawing Canvas Viewport */}
-              <div className="relative flex-1 overflow-hidden px-2 py-1">
-                <canvas
-                  ref={canvasRef}
-                  width={CANVAS_W}
-                  height={CANVAS_H}
-                  onPointerDown={handlePointerDown}
-                  onPointerMove={handlePointerMove}
-                  onPointerUp={handlePointerUp}
-                  className="h-full w-full touch-none rounded-2xl bg-slate-900 object-contain cursor-crosshair"
-                />
+              <div
+                className="relative flex-1 overflow-hidden bg-slate-950"
+                onWheel={(e) => {
+                  e.preventDefault();
+                  const delta = -e.deltaY * 0.002;
+                  applyCanvasZoom(canvasZoom + delta);
+                }}
+              >
+                <div
+                  className="flex h-full w-full items-center justify-center"
+                  style={{
+                    transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${canvasZoom})`,
+                    transformOrigin: 'center center',
+                  }}
+                >
+                  <canvas
+                    ref={canvasRef}
+                    width={CANVAS_W}
+                    height={CANVAS_H}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                    className={`h-full w-full touch-none object-contain ${
+                      canvasZoom > 1.02 && isPanMode
+                        ? 'cursor-grab active:cursor-grabbing'
+                        : 'cursor-crosshair'
+                    }`}
+                  />
+                </div>
 
                 {/* Interactive Straightedge Ruler Overlay */}
                 {ruler.visible && (
@@ -1119,8 +1239,66 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                 )}
               </div>
 
-              {/* Scientific 4-Category Thumb-Zone Dock */}
-              <div className="z-20 space-y-1.5 px-2.5 pb-4 pt-1">
+              {/* Bottom Overlay Column: Floating Edge Controls + Thumb-Zone Dock */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-1.5 px-2.5 pb-4">
+                <div className="pointer-events-auto flex items-center justify-end gap-1.5">
+                  {canvasZoom > 1.02 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsPanMode((prev) => {
+                            const next = !prev;
+                            showToast(next ? 'Pan mode · 1 finger to move' : 'Draw mode');
+                            return next;
+                          });
+                        }}
+                        className={`inline-flex h-8 items-center gap-1 rounded-full border border-white/25 px-2.5 text-[11px] font-semibold text-white shadow-lg backdrop-blur transition-colors ${
+                          isPanMode ? 'bg-rose-600' : 'bg-black/70 hover:bg-black/80'
+                        }`}
+                        aria-label={isPanMode ? 'Switch to draw mode' : 'Switch to pan mode'}
+                      >
+                        {isPanMode ? <Hand className="h-3.5 w-3.5" /> : <PenTool className="h-3.5 w-3.5" />}
+                        <span>{isPanMode ? 'Move' : 'Draw'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCanvasZoom(1);
+                          setPanOffset({ x: 0, y: 0 });
+                          setIsPanMode(false);
+                        }}
+                        className="inline-flex h-8 items-center rounded-full border border-white/25 bg-black/70 px-2.5 font-mono text-[11px] font-bold text-white shadow-lg backdrop-blur hover:bg-black/80"
+                        aria-label="Reset zoom to 1x"
+                        title="Reset zoom"
+                      >
+                        {canvasZoom.toFixed(1)}×
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowMenuBars((v) => !v)}
+                    className={`inline-flex h-8 items-center justify-center gap-1 rounded-full border border-white/25 bg-black/70 text-[11px] font-semibold text-white shadow-lg backdrop-blur transition-colors hover:bg-black/80 ${
+                      showMenuBars ? 'w-8' : 'px-2.5'
+                    }`}
+                    aria-label={showMenuBars ? 'Hide top and bottom menus' : 'Show top and bottom menus'}
+                    title={showMenuBars ? 'Hide menus' : 'Show menus'}
+                  >
+                    {showMenuBars ? (
+                      <EyeOff className="h-3.5 w-3.5" />
+                    ) : (
+                      <>
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>Menus</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Scientific 4-Category Thumb-Zone Dock */}
+                {showMenuBars && (
+                <div className="pointer-events-auto space-y-1.5 pt-0.5">
                 {ruler.visible && (
                   <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-slate-900/95 px-2.5 py-1.5 backdrop-blur">
                     <Ruler className="h-3.5 w-3.5 shrink-0 text-rose-400" />
@@ -1575,14 +1753,32 @@ export function IosSimulator({ onRegisterExporter }: IosSimulatorProps) {
                     </div>
                   </div>
                 </div>
+                </div>
+                )}
               </div>
             </div>
           </div>
 
-          <div className="mt-3 text-xs text-slate-500">
-            <span>Toggle the Ruler icon to align straight lines</span>
-            <span aria-hidden="true" className="mx-2">·</span>
-            <span>Tap the color dot for Pen Nib, Size &amp; Opacity</span>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-500">
+            <span>Scroll or pinch to zoom · Drag to pan in Move mode</span>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => applyCanvasZoom(canvasZoom - 0.5)}
+              className="rounded-md border border-slate-300 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              −
+            </button>
+            <span className="font-mono text-[11px] font-semibold text-slate-700">
+              {canvasZoom.toFixed(1)}×
+            </span>
+            <button
+              type="button"
+              onClick={() => applyCanvasZoom(canvasZoom + 0.5)}
+              className="rounded-md border border-slate-300 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              +
+            </button>
           </div>
         </div>
 

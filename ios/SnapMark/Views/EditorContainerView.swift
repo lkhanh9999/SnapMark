@@ -5,16 +5,28 @@ struct EditorContainerView: View {
     @StateObject var viewModel: EditorViewModel
     let onClose: () -> Void
 
+    @State private var zoomScale: CGFloat = 1.0
+    @State private var panOffset: CGSize = .zero
+
     var body: some View {
         ZStack(alignment: .bottom) {
             Color.snapCanvasDark
                 .ignoresSafeArea()
 
-            EditorCanvasView(viewModel: viewModel)
+            EditorCanvasView(
+                viewModel: viewModel,
+                zoomScale: $zoomScale,
+                panOffset: $panOffset
+            )
 
             VStack(spacing: 0) {
                 topActionHeader
+                    .opacity(viewModel.showMenuBars ? 1 : 0)
+                    .offset(y: viewModel.showMenuBars ? 0 : -110)
+                    .allowsHitTesting(viewModel.showMenuBars)
+
                 Spacer()
+
                 if let toast = viewModel.toastMessage {
                     Text(toast)
                         .font(.caption.weight(.semibold))
@@ -23,13 +35,23 @@ struct EditorContainerView: View {
                         .padding(.vertical, 8)
                         .background(Color.black.opacity(0.78))
                         .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .padding(.bottom, 10)
+                        .padding(.bottom, 8)
                         .transition(.opacity)
                 }
-                ThumbZoneToolbarView(viewModel: viewModel)
-                    .padding(.bottom, 8)
+
+                // Floating quick strip: Zoom/Pan controls (when zoomed) + Hide/Show Bars toggle
+                floatingEdgeControls
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, viewModel.showMenuBars ? 6 : 12)
+
+                if viewModel.showMenuBars {
+                    ThumbZoneToolbarView(viewModel: viewModel)
+                        .padding(.bottom, 8)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.easeInOut(duration: 0.22), value: viewModel.showMenuBars)
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $viewModel.showPrivacySheet) {
@@ -55,6 +77,87 @@ struct EditorContainerView: View {
 
     private let headerControlHeight: CGFloat = 36
     private let headerCornerRadius: CGFloat = 11
+
+    private var floatingEdgeControls: some View {
+        HStack(spacing: 8) {
+            Spacer()
+
+            if zoomScale > 1.02 {
+                // Toggle 1-finger Pan vs Draw mode while zoomed
+                Button {
+                    viewModel.togglePanMode()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: viewModel.isPanMode ? "hand.raised.fill" : "pencil.tip")
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text(viewModel.isPanMode ? "Move" : "Draw")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 11)
+                    .frame(height: 36)
+                    .background(viewModel.isPanMode ? Color.snapAccent : Color.black.opacity(0.68))
+                    .clipShape(Capsule())
+                    .overlay(
+                        Capsule()
+                            .stroke(Color.white.opacity(0.22), lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.32), radius: 6, y: 2)
+                }
+                .accessibilityLabel(viewModel.isPanMode ? "Switch to draw mode" : "Switch to pan mode")
+
+                // Reset Zoom back to 1.0x
+                Button {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        zoomScale = 1.0
+                        panOffset = .zero
+                        viewModel.isPanMode = false
+                    }
+                } label: {
+                    Text(String(format: "%.1f×", zoomScale))
+                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .frame(height: 36)
+                        .background(Color.black.opacity(0.68))
+                        .clipShape(Capsule())
+                        .overlay(
+                            Capsule()
+                                .stroke(Color.white.opacity(0.22), lineWidth: 1)
+                        )
+                        .shadow(color: .black.opacity(0.32), radius: 6, y: 2)
+                }
+                .accessibilityLabel("Reset zoom to 1x")
+            }
+
+            // Toggle Hide / Show both top & bottom menu bars
+            Button {
+                viewModel.toggleMenuBars()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: viewModel.showMenuBars ? "eye.slash" : "eye")
+                        .font(.system(size: 13, weight: .semibold))
+                    if !viewModel.showMenuBars {
+                        Text("Menus")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, viewModel.showMenuBars ? 0 : 12)
+                .frame(minWidth: 36, minHeight: 36)
+                .background(Color.black.opacity(0.68))
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule()
+                        .stroke(Color.white.opacity(0.22), lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.32), radius: 6, y: 2)
+            }
+            .accessibilityLabel(viewModel.showMenuBars ? "Hide top and bottom menus" : "Show top and bottom menus")
+        }
+    }
 
     private var topActionHeader: some View {
         HStack(spacing: 0) {

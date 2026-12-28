@@ -2,11 +2,19 @@ import SwiftUI
 
 struct EditorCanvasView: View {
     @ObservedObject var viewModel: EditorViewModel
+    @Binding var zoomScale: CGFloat
+    @Binding var panOffset: CGSize
 
-    @State private var zoomScale: CGFloat = 1.0
     @State private var lastZoomScale: CGFloat = 1.0
+    @State private var lastPanOffset: CGSize = .zero
+    @State private var isPinching: Bool = false
+    @State private var wasZoomedBeforePinch: Bool = false
     @State private var rulerDragStartCenter: CGPoint?
     @State private var rulerBaseAngle: Double?
+
+    private var isOneFingerPanActive: Bool {
+        zoomScale > 1.02 && viewModel.isPanMode
+    }
 
     var body: some View {
         GeometryReader { outerGeo in
@@ -65,11 +73,11 @@ struct EditorCanvasView: View {
                 }
                 .coordinateSpace(name: "snapCanvas")
                 .frame(width: fittedSize.width, height: fittedSize.height)
-                .scaleEffect(zoomScale)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
+                            guard !isPinching, !isOneFingerPanActive else { return }
                             let norm = CGPoint(
                                 x: value.location.x / max(1, fittedSize.width),
                                 y: value.location.y / max(1, fittedSize.height)
@@ -81,6 +89,10 @@ struct EditorCanvasView: View {
                             }
                         }
                         .onEnded { value in
+                            guard !isPinching, !isOneFingerPanActive else {
+                                viewModel.cancelActiveDraft()
+                                return
+                            }
                             let travel = hypot(value.translation.width, value.translation.height)
                             if travel < 4 && viewModel.activeTool == .select {
                                 let norm = CGPoint(
@@ -92,19 +104,112 @@ struct EditorCanvasView: View {
                             viewModel.endDrag()
                         }
                 )
-                .simultaneousGesture(
-                    MagnificationGesture()
-                        .onChanged { val in
-                            let next = lastZoomScale * val
-                            zoomScale = min(4.0, max(1.0, next))
-                        }
-                        .onEnded { _ in
-                            lastZoomScale = zoomScale
-                        }
-                )
+                .allowsHitTesting(!isOneFingerPanActive)
+                .scaleEffect(zoomScale)
+                .offset(panOffset)
             }
+            .coordinateSpace(name: "snapOuter")
             .frame(width: outerGeo.size.width, height: outerGeo.size.height)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .named("snapOuter"))
+                    .onChanged { value in
+                        guard isOneFingerPanActive, !isPinching else { return }
+                        let proposed = CGSize(
+                            width: lastPanOffset.width + value.translation.width,
+                            height: lastPanOffset.height + value.translation.height
+                        )
+                        panOffset = clampedPanOffset(
+                            raw: proposed,
+                            zoom: zoomScale,
+                            imageSize: fittedSize,
+                            containerSize: outerGeo.size
+                        )
+                    }
+                    .onEnded { _ in
+                        guard isOneFingerPanActive else { return }
+                        lastPanOffset = panOffset
+                    },
+                including: isOneFingerPanActive ? .all : .none
+            )
+            .simultaneousGesture(
+                MagnificationGesture()
+                    .onChanged { val in
+                        if !isPinching {
+                            isPinching = true
+                            wasZoomedBeforePinch = lastZoomScale > 1.05
+                            lastPanOffset = panOffset
+                            viewModel.cancelActiveDraft()
+                        }
+                        let next = min(5.0, max(1.0, lastZoomScale * val))
+                        zoomScale = next
+                        if next <= 1.02 {
+                            panOffset = .zero
+                        } else {
+                            panOffset = clampedPanOffset(
+                                raw: panOffset,
+                                zoom: next,
+                                imageSize: fittedSize,
+                                containerSize: outerGeo.size
+                            )
+                        }
+                    }
+                    .onEnded { _ in
+                        isPinching = false
+                        if zoomScale <= 1.05 {
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                zoomScale = 1.0
+                                panOffset = .zero
+                            }
+                            lastZoomScale = 1.0
+                            lastPanOffset = .zero
+                            viewModel.isPanMode = false
+                        } else {
+                            lastZoomScale = zoomScale
+                            let clamped = clampedPanOffset(
+                                raw: panOffset,
+                                zoom: zoomScale,
+                                imageSize: fittedSize,
+                                containerSize: outerGeo.size
+                            )
+                            panOffset = clamped
+                            lastPanOffset = clamped
+                            if !wasZoomedBeforePinch && !viewModel.isPanMode {
+                                viewModel.isPanMode = true
+                                viewModel.showToast("Pan mode · 1 finger to move")
+                            }
+                        }
+                    }
+            )
+            .onChange(of: zoomScale) { newScale in
+                if newScale <= 1.01 {
+                    lastZoomScale = 1.0
+                    lastPanOffset = .zero
+                    if panOffset != .zero {
+                        panOffset = .zero
+                    }
+                }
+            }
         }
+    }
+
+    private func clampedPanOffset(
+        raw: CGSize,
+        zoom: CGFloat,
+        imageSize: CGSize,
+        containerSize: CGSize
+    ) -> CGSize {
+        guard zoom > 1.01 else { return .zero }
+        let scaledW = imageSize.width * zoom
+        let scaledH = imageSize.height * zoom
+        let extraX = min(44, containerSize.width * 0.1)
+        let extraY = min(110, containerSize.height * 0.16)
+        let maxX = max(0, (scaledW - containerSize.width) * 0.5) + extraX
+        let maxY = max(0, (scaledH - containerSize.height) * 0.5) + extraY
+        return CGSize(
+            width: min(maxX, max(-maxX, raw.width)),
+            height: min(maxY, max(-maxY, raw.height))
+        )
     }
 
     private var allRenderableItems: [AnnotationItem] {

@@ -8,6 +8,7 @@ struct EditorCanvasView: View {
     @State private var lastZoomScale: CGFloat = 1.0
     @State private var lastPanOffset: CGSize = .zero
     @State private var isPinching: Bool = false
+    @State private var isDrawingDrag: Bool = false
     @State private var wasZoomedBeforePinch: Bool = false
     @State private var rulerDragStartCenter: CGPoint?
     @State private var rulerBaseAngle: Double?
@@ -82,13 +83,16 @@ struct EditorCanvasView: View {
                                 x: value.location.x / max(1, fittedSize.width),
                                 y: value.location.y / max(1, fittedSize.height)
                             )
-                            if value.translation == .zero {
+                            if !isDrawingDrag {
+                                isDrawingDrag = true
                                 viewModel.beginDrag(at: norm, canvasSize: fittedSize)
                             } else {
                                 viewModel.updateDrag(to: norm, canvasSize: fittedSize)
                             }
                         }
                         .onEnded { value in
+                            let wasDrawing = isDrawingDrag
+                            isDrawingDrag = false
                             guard !isPinching, !isOneFingerPanActive else {
                                 viewModel.cancelActiveDraft()
                                 return
@@ -101,42 +105,50 @@ struct EditorCanvasView: View {
                                 )
                                 viewModel.handleTap(at: norm)
                             }
-                            viewModel.endDrag()
+                            if wasDrawing {
+                                viewModel.endDrag()
+                            }
                         }
                 )
                 .allowsHitTesting(!isOneFingerPanActive)
                 .scaleEffect(zoomScale)
                 .offset(panOffset)
+
+                // Dedicated 1-finger Pan overlay — only mounted while zoomed in + Move mode.
+                // Avoids putting GestureMask.none on the parent container (which blocks all child gestures).
+                if isOneFingerPanActive {
+                    Color.white.opacity(0.001)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 1, coordinateSpace: .named("snapOuter"))
+                                .onChanged { value in
+                                    guard !isPinching else { return }
+                                    let proposed = CGSize(
+                                        width: lastPanOffset.width + value.translation.width,
+                                        height: lastPanOffset.height + value.translation.height
+                                    )
+                                    panOffset = clampedPanOffset(
+                                        raw: proposed,
+                                        zoom: zoomScale,
+                                        imageSize: fittedSize,
+                                        containerSize: outerGeo.size
+                                    )
+                                }
+                                .onEnded { _ in
+                                    lastPanOffset = panOffset
+                                }
+                        )
+                }
             }
             .coordinateSpace(name: "snapOuter")
             .frame(width: outerGeo.size.width, height: outerGeo.size.height)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 2, coordinateSpace: .named("snapOuter"))
-                    .onChanged { value in
-                        guard isOneFingerPanActive, !isPinching else { return }
-                        let proposed = CGSize(
-                            width: lastPanOffset.width + value.translation.width,
-                            height: lastPanOffset.height + value.translation.height
-                        )
-                        panOffset = clampedPanOffset(
-                            raw: proposed,
-                            zoom: zoomScale,
-                            imageSize: fittedSize,
-                            containerSize: outerGeo.size
-                        )
-                    }
-                    .onEnded { _ in
-                        guard isOneFingerPanActive else { return }
-                        lastPanOffset = panOffset
-                    },
-                including: isOneFingerPanActive ? .all : .none
-            )
             .simultaneousGesture(
                 MagnificationGesture()
                     .onChanged { val in
                         if !isPinching {
                             isPinching = true
+                            isDrawingDrag = false
                             wasZoomedBeforePinch = lastZoomScale > 1.05
                             lastPanOffset = panOffset
                             viewModel.cancelActiveDraft()
@@ -156,6 +168,7 @@ struct EditorCanvasView: View {
                     }
                     .onEnded { _ in
                         isPinching = false
+                        isDrawingDrag = false
                         if zoomScale <= 1.05 {
                             withAnimation(.easeOut(duration: 0.2)) {
                                 zoomScale = 1.0
